@@ -49,24 +49,25 @@ export default function ImportModal({ onClose }: { onClose: () => void }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6 backdrop-blur-sm"
+      data-shortcut-scope="modal"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-6 backdrop-blur-sm"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-950 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3">
+      <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-line-strong bg-surface shadow-2xl">
+        <div className="flex items-center justify-between border-b border-line px-5 py-3">
           <div className="flex items-center gap-2">
-            <Upload size={16} className="text-sky-400" />
-            <h2 className="text-sm font-semibold text-slate-100">Import ArchCraft Project</h2>
-            <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[9px] text-slate-400">
+            <Upload size={16} className="text-accent" />
+            <h2 className="text-sm font-semibold text-ink">Import ArchCraft Project</h2>
+            <span className="rounded-full bg-surface-3 px-2 py-0.5 text-[9px] text-ink-4">
               .archcraft.json
             </span>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
+            className="rounded p-1 text-ink-5 hover:bg-surface-3 hover:text-ink-2"
             aria-label="Close"
           >
             <X size={16} />
@@ -83,14 +84,14 @@ export default function ImportModal({ onClose }: { onClose: () => void }) {
             onDrop={handleDrop}
             className={`flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-4 py-7 text-center transition-colors ${
               isDragging
-                ? 'border-sky-400 bg-sky-500/10'
-                : 'border-slate-700 bg-slate-900/40 hover:border-slate-600'
+                ? 'border-accent bg-accent/10'
+                : 'border-line-strong bg-surface-2/40 hover:border-line-strong'
             }`}
           >
-            <Braces size={22} className="text-slate-500" />
-            <p className="text-xs text-slate-300">
+            <Braces size={22} className="text-ink-5" />
+            <p className="text-xs text-ink-3">
               {fileName ? (
-                <span className="font-mono text-sky-300">{fileName}</span>
+                <span className="font-mono text-accent-hover">{fileName}</span>
               ) : (
                 'Drop a .archcraft.json file here'
               )}
@@ -98,7 +99,7 @@ export default function ImportModal({ onClose }: { onClose: () => void }) {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-200 hover:border-sky-500/60 hover:bg-slate-800"
+              className="rounded-md border border-line-strong bg-surface-2 px-3 py-1.5 text-xs text-ink-2 hover:border-accent/60 hover:bg-surface-3"
             >
               Browse files
             </button>
@@ -112,7 +113,7 @@ export default function ImportModal({ onClose }: { onClose: () => void }) {
           </div>
 
           <div>
-            <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-ink-5">
               Or paste raw JSON
             </label>
             <textarea
@@ -124,25 +125,25 @@ export default function ImportModal({ onClose }: { onClose: () => void }) {
               }}
               spellCheck={false}
               placeholder='{ "$schema": "aws-archcraft-project", ... }'
-              className="h-52 w-full resize-none rounded-lg border border-slate-800 bg-slate-900/60 p-3 font-mono text-[11px] leading-relaxed text-slate-300 outline-none placeholder:text-slate-600 focus:border-sky-500/60"
+              className="h-52 w-full resize-none rounded-lg border border-line bg-surface-2/60 p-3 font-mono text-[11px] leading-relaxed text-ink-3 outline-none placeholder:text-ink-6 focus:border-accent/60"
             />
           </div>
 
           {error && (
-            <div className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-[11px] text-red-300">
+            <div className="flex items-start gap-2 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-[11px] text-danger-ink">
               <AlertOctagon size={14} className="mt-0.5 shrink-0" />
               <span>{error}</span>
             </div>
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-3 border-t border-slate-800 px-5 py-3">
-          <p className="text-[10px] text-slate-500">Import replaces the current canvas. Export first to keep a backup.</p>
+        <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-3">
+          <p className="text-[10px] text-ink-5">Import replaces the current canvas. Export first to keep a backup.</p>
           <div className="flex shrink-0 gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-md border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+              className="rounded-md border border-line-strong px-3 py-1.5 text-xs text-ink-3 hover:bg-surface-3"
             >
               Cancel
             </button>
@@ -150,7 +151,7 @@ export default function ImportModal({ onClose }: { onClose: () => void }) {
               type="button"
               onClick={handleImport}
               disabled={!rawText.trim()}
-              className="flex items-center gap-1.5 rounded-md bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-500 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500"
+              className="flex items-center gap-1.5 rounded-md bg-accent-strong px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-line-strong disabled:text-ink-5"
             >
               <Upload size={13} /> Import Project
             </button>

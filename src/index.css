@@ -1,11 +1,208 @@
 @import "tailwindcss";
 @import "@xyflow/react/dist/style.css";
 
-html, body, #root {
+/* Semantic tokens: dark keeps the original palette, light is a clean cloud console. */
+@theme inline {
+  --color-canvas: var(--app-canvas);
+  --color-surface: var(--app-surface);
+  --color-surface-2: var(--app-surface-2);
+  --color-surface-3: var(--app-surface-3);
+  --color-line: var(--app-line);
+  --color-line-strong: var(--app-line-strong);
+  --color-ink: var(--app-ink);
+  --color-ink-2: var(--app-ink-2);
+  --color-ink-3: var(--app-ink-3);
+  --color-ink-4: var(--app-ink-4);
+  --color-ink-5: var(--app-ink-5);
+  --color-ink-6: var(--app-ink-6);
+
+  --color-accent: var(--app-accent);
+  --color-accent-strong: var(--app-accent-strong);
+  --color-accent-hover: var(--app-accent-hover);
+  --color-accent-ink: var(--app-accent-ink);
+  --color-success: var(--app-success);
+  --color-success-ink: var(--app-success-ink);
+  --color-warning: var(--app-warning);
+  --color-warning-ink: var(--app-warning-ink);
+  --color-danger: var(--app-danger);
+  --color-danger-ink: var(--app-danger-ink);
+  --color-info: var(--app-info);
+  --color-info-ink: var(--app-info-ink);
+  --color-violet: var(--app-violet);
+  --color-violet-ink: var(--app-violet-ink);
+  --color-cyan: var(--app-cyan);
+  --color-cyan-ink: var(--app-cyan-ink);
+
+  --color-badge-danger: var(--app-badge-danger);
+  --color-badge-warning: var(--app-badge-warning);
+  --color-badge-info: var(--app-badge-info);
+  --color-badge-success: var(--app-badge-success);
+  --color-badge-danger-ink: var(--app-badge-danger-ink);
+  --color-badge-warning-ink: var(--app-badge-warning-ink);
+  --color-badge-info-ink: var(--app-badge-info-ink);
+  --color-badge-success-ink: var(--app-badge-success-ink);
+
+  --color-hud-sky: var(--app-hud-sky);
+  --color-hud-amber: var(--app-hud-amber);
+  --color-hud-emerald: var(--app-hud-emerald);
+  --color-hud-rose: var(--app-hud-rose);
+  --color-hud-violet: var(--app-hud-violet);
+  --color-hud-slate: var(--app-hud-slate);
+
+  --color-overlay: var(--app-overlay);
+  --color-overlay-soft: var(--app-overlay-soft);
+  --color-inset: var(--app-inset);
+  --color-shadow: var(--app-shadow);
+  --color-container-vpc: var(--app-container-vpc);
+  --color-container-public: var(--app-container-public);
+  --color-container-private: var(--app-container-private);
+}
+
+:root {
+  color-scheme: dark;
+
+  --app-canvas: #090d16;
+  --app-surface: #020617;
+  --app-surface-2: #0f172a;
+  --app-surface-3: #1e293b;
+  --app-line: #1e293b;
+  --app-line-strong: #334155;
+  --app-ink: #f1f5f9;
+  --app-ink-2: #e2e8f0;
+  --app-ink-3: #cbd5e1;
+  --app-ink-4: #94a3b8;
+  --app-ink-5: #64748b;
+  --app-ink-6: #475569;
+
+  --app-accent: #38bdf8;
+  --app-accent-strong: #0284c7;
+  --app-accent-hover: #0ea5e9;
+  --app-accent-ink: #7dd3fc;
+  --app-success: #34d399;
+  --app-success-ink: #6ee7b7;
+  --app-warning: #fbbf24;
+  --app-warning-ink: #fcd34d;
+  --app-danger: #f87171;
+  --app-danger-ink: #fca5a5;
+  --app-info: #38bdf8;
+  --app-info-ink: #7dd3fc;
+  --app-violet: #8b5cf6;
+  --app-violet-ink: #ddd6fe;
+  --app-cyan: #22d3ee;
+  --app-cyan-ink: #a5f3fc;
+
+  --app-badge-danger: #7f1d1d;
+  --app-badge-warning: #78350f;
+  --app-badge-info: #0c4a6e;
+  --app-badge-success: #052e16;
+  --app-badge-danger-ink: #fee2e2;
+  --app-badge-warning-ink: #fef3c7;
+  --app-badge-info-ink: #e0f2fe;
+  --app-badge-success-ink: #d1fae5;
+
+  --app-hud-sky: #082f49;
+  --app-hud-amber: #78350f;
+  --app-hud-emerald: #064e3b;
+  --app-hud-rose: #881337;
+  --app-hud-violet: #4c1d95;
+  --app-hud-slate: #020617;
+
+  --app-overlay: rgba(0, 0, 0, 0.7);
+  --app-overlay-soft: rgba(0, 0, 0, 0.6);
+  --app-inset: rgba(0, 0, 0, 0.2);
+  --app-shadow: rgba(0, 0, 0, 0.3);
+  --app-container-vpc: rgba(76, 29, 149, 0.06);
+  --app-container-public: rgba(8, 145, 178, 0.05);
+  --app-container-private: rgba(180, 83, 9, 0.05);
+
+  --app-badge-danger-shadow: 0 0 0 1px rgba(248, 113, 113, 0.25), 0 6px 14px rgba(127, 29, 29, 0.45);
+  --app-badge-warning-shadow: 0 0 0 1px rgba(251, 191, 36, 0.2), 0 6px 14px rgba(120, 53, 15, 0.4);
+  --app-badge-info-shadow: 0 0 0 1px rgba(56, 189, 248, 0.2), 0 6px 14px rgba(12, 74, 110, 0.4);
+  --app-glow-sky: 0 12px 42px -14px rgba(56, 189, 248, 0.8);
+  --app-glow-amber: 0 12px 42px -14px rgba(251, 191, 36, 0.75);
+  --app-glow-emerald: 0 12px 42px -14px rgba(52, 211, 153, 0.75);
+  --app-glow-rose: 0 12px 42px -14px rgba(251, 113, 133, 0.75);
+  --app-glow-violet: 0 12px 42px -14px rgba(167, 139, 250, 0.8);
+  --app-glow-slate: 0 12px 42px -18px rgba(148, 163, 184, 0.6);
+  --app-glow-marquee: 0 10px 30px -8px rgba(139, 92, 246, 0.75);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --app-canvas: #f1f5f9;
+  --app-surface: #ffffff;
+  --app-surface-2: #f8fafc;
+  --app-surface-3: #e2e8f0;
+  --app-line: #e2e8f0;
+  --app-line-strong: #cbd5e1;
+  --app-ink: #0f172a;
+  --app-ink-2: #1e293b;
+  --app-ink-3: #334155;
+  --app-ink-4: #475569;
+  --app-ink-5: #64748b;
+  --app-ink-6: #94a3b8;
+
+  --app-accent: #0284c7;
+  --app-accent-strong: #0369a1;
+  --app-accent-hover: #075985;
+  --app-accent-ink: #075985;
+  --app-success: #059669;
+  --app-success-ink: #047857;
+  --app-warning: #d97706;
+  --app-warning-ink: #b45309;
+  --app-danger: #dc2626;
+  --app-danger-ink: #b91c1c;
+  --app-info: #0284c7;
+  --app-info-ink: #075985;
+  --app-violet: #7c3aed;
+  --app-violet-ink: #6d28d9;
+  --app-cyan: #0891b2;
+  --app-cyan-ink: #155e75;
+
+  --app-badge-danger: #fef2f2;
+  --app-badge-warning: #fffbeb;
+  --app-badge-info: #f0f9ff;
+  --app-badge-success: #ecfdf5;
+  --app-badge-danger-ink: #b91c1c;
+  --app-badge-warning-ink: #b45309;
+  --app-badge-info-ink: #075985;
+  --app-badge-success-ink: #047857;
+
+  --app-hud-sky: #f0f9ff;
+  --app-hud-amber: #fffbeb;
+  --app-hud-emerald: #ecfdf5;
+  --app-hud-rose: #fff1f2;
+  --app-hud-violet: #f5f3ff;
+  --app-hud-slate: #ffffff;
+
+  --app-overlay: rgba(15, 23, 42, 0.45);
+  --app-overlay-soft: rgba(15, 23, 42, 0.35);
+  --app-inset: rgba(226, 232, 240, 0.7);
+  --app-shadow: rgba(15, 23, 42, 0.12);
+  --app-container-vpc: rgba(139, 92, 246, 0.06);
+  --app-container-public: rgba(8, 145, 178, 0.05);
+  --app-container-private: rgba(217, 119, 6, 0.05);
+
+  --app-badge-danger-shadow: 0 0 0 1px rgba(220, 38, 38, 0.2), 0 6px 14px rgba(220, 38, 38, 0.12);
+  --app-badge-warning-shadow: 0 0 0 1px rgba(217, 119, 6, 0.2), 0 6px 14px rgba(217, 119, 6, 0.12);
+  --app-badge-info-shadow: 0 0 0 1px rgba(2, 132, 199, 0.2), 0 6px 14px rgba(2, 132, 199, 0.12);
+  --app-glow-sky: 0 12px 30px -16px rgba(2, 132, 199, 0.5);
+  --app-glow-amber: 0 12px 30px -16px rgba(217, 119, 6, 0.5);
+  --app-glow-emerald: 0 12px 30px -16px rgba(5, 150, 105, 0.5);
+  --app-glow-rose: 0 12px 30px -16px rgba(225, 29, 72, 0.5);
+  --app-glow-violet: 0 12px 30px -16px rgba(124, 58, 237, 0.5);
+  --app-glow-slate: 0 12px 30px -18px rgba(71, 85, 105, 0.4);
+  --app-glow-marquee: 0 10px 26px -10px rgba(124, 58, 237, 0.45);
+}
+
+html,
+body,
+#root {
   height: 100%;
   margin: 0;
-  background-color: #090d16;
-  color: #f1f5f9;
+  background-color: var(--app-canvas);
+  color: var(--app-ink);
 }
 
 /* Easier-to-grab container resize handles */
@@ -15,4 +212,24 @@ html, body, #root {
 }
 .react-flow__resize-control.line {
   border-width: 2px !important;
+}
+
+/* Shift marquee mode: make the canvas communicate the mode via the cursor too. */
+.shortcut-marquee .react-flow__pane {
+  cursor: crosshair !important;
+}
+
+@keyframes shortcut-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.shortcut-pop {
+  animation: shortcut-pop 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }

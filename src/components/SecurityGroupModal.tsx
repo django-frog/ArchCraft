@@ -4,7 +4,7 @@ import { useArchStore } from '../store/useArchStore';
 import type { SecurityRule } from '../types/architecture';
 
 const inputClass =
-  'w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-500';
+  'w-full rounded-md border border-line-strong bg-surface-2 px-2 py-1.5 text-xs text-ink outline-none focus:border-accent';
 
 function RuleForm({ sgId }: { sgId: string }) {
   const addSecurityRule = useArchStore((s) => s.addSecurityRule);
@@ -21,7 +21,7 @@ function RuleForm({ sgId }: { sgId: string }) {
   };
 
   return (
-    <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg border border-slate-800 bg-slate-900/40 p-2 sm:grid-cols-5">
+    <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg border border-line bg-surface-2/40 p-2 sm:grid-cols-5">
       <select className={inputClass} value={direction} onChange={(e) => setDirection(e.target.value as SecurityRule['direction'])}>
         <option value="inbound">Inbound</option>
         <option value="outbound">Outbound</option>
@@ -47,7 +47,7 @@ function RuleForm({ sgId }: { sgId: string }) {
         <button
           type="button"
           onClick={submit}
-          className="shrink-0 rounded-md bg-sky-600 px-2 text-xs font-medium text-white hover:bg-sky-500"
+          className="shrink-0 rounded-md bg-accent-strong px-2 text-xs font-medium text-white hover:bg-accent-hover"
           aria-label="Add rule"
         >
           <Plus size={14} />
@@ -80,24 +80,25 @@ export default function SecurityGroupModal({ onClose }: { onClose: () => void })
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6 backdrop-blur-sm"
+      data-shortcut-scope="modal"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-6 backdrop-blur-sm"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[86vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-950 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3">
+      <div className="flex max-h-[86vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-line-strong bg-surface shadow-2xl">
+        <div className="flex items-center justify-between border-b border-line px-5 py-3">
           <div className="flex items-center gap-2">
-            <ShieldCheck size={16} className="text-sky-400" />
-            <h2 className="text-sm font-semibold text-slate-100">Security Group Manager</h2>
-            <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] text-slate-400">
+            <ShieldCheck size={16} className="text-accent" />
+            <h2 className="text-sm font-semibold text-ink">Security Group Manager</h2>
+            <span className="rounded-full bg-surface-3 px-2 py-0.5 text-[10px] text-ink-4">
               {securityGroups.length} groups
             </span>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
+            className="rounded p-1 text-ink-5 hover:bg-surface-3 hover:text-ink-2"
             aria-label="Close"
           >
             <X size={16} />
@@ -105,8 +106,8 @@ export default function SecurityGroupModal({ onClose }: { onClose: () => void })
         </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
-          <div className="rounded-lg border border-slate-800 bg-slate-900/40 p-3">
-            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Create Security Group</h3>
+          <div className="rounded-lg border border-line bg-surface-2/40 p-3">
+            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-4">Create Security Group</h3>
             <div className="flex flex-col gap-2 sm:flex-row">
               <input
                 className={inputClass}
@@ -126,7 +127,7 @@ export default function SecurityGroupModal({ onClose }: { onClose: () => void })
               <button
                 type="button"
                 onClick={createGroup}
-                className="flex shrink-0 items-center justify-center gap-1 rounded-md bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-500"
+                className="flex shrink-0 items-center justify-center gap-1 rounded-md bg-accent-strong px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover"
               >
                 <Plus size={14} /> Create
               </button>
@@ -134,22 +135,22 @@ export default function SecurityGroupModal({ onClose }: { onClose: () => void })
           </div>
 
           {securityGroups.map((sg) => (
-            <div key={sg.id} className="rounded-lg border border-slate-800 bg-slate-900/30">
-              <div className="flex items-start justify-between gap-3 border-b border-slate-800 px-3 py-2.5">
+            <div key={sg.id} className="rounded-lg border border-line bg-surface-2/30">
+              <div className="flex items-start justify-between gap-3 border-b border-line px-3 py-2.5">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <ShieldCheck size={13} className="shrink-0 text-sky-400" />
-                    <span className="font-mono text-xs font-semibold text-slate-100">{sg.name}</span>
-                    <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] text-slate-400">
+                    <ShieldCheck size={13} className="shrink-0 text-accent" />
+                    <span className="font-mono text-xs font-semibold text-ink">{sg.name}</span>
+                    <span className="rounded bg-surface-3 px-1.5 py-0.5 text-[9px] text-ink-4">
                       {sg.rules.length} rules
                     </span>
                   </div>
-                  <p className="mt-0.5 truncate text-[10px] text-slate-500">{sg.description}</p>
+                  <p className="mt-0.5 truncate text-[10px] text-ink-5">{sg.description}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => deleteSecurityGroup(sg.id)}
-                  className="flex shrink-0 items-center gap-1 rounded-md border border-red-500/20 px-2 py-1 text-[10px] text-red-400 hover:bg-red-500/10"
+                  className="flex shrink-0 items-center gap-1 rounded-md border border-danger/20 px-2 py-1 text-[10px] text-danger hover:bg-danger/10"
                 >
                   <Trash size={11} /> Delete
                 </button>
@@ -158,7 +159,7 @@ export default function SecurityGroupModal({ onClose }: { onClose: () => void })
               <div className="px-3 py-2">
                 {sg.rules.length > 0 ? (
                   <table className="w-full text-left text-[10px]">
-                    <thead className="text-slate-500">
+                    <thead className="text-ink-5">
                       <tr>
                         <th className="pb-1 font-medium">Direction</th>
                         <th className="pb-1 font-medium">Protocol</th>
@@ -168,13 +169,13 @@ export default function SecurityGroupModal({ onClose }: { onClose: () => void })
                         <th className="pb-1" />
                       </tr>
                     </thead>
-                    <tbody className="text-slate-300">
+                    <tbody className="text-ink-3">
                       {sg.rules.map((rule) => (
-                        <tr key={rule.id} className="border-t border-slate-800/70">
+                        <tr key={rule.id} className="border-t border-line/70">
                           <td className="py-1 pr-2">
                             <span
                               className={
-                                rule.direction === 'inbound' ? 'text-emerald-400' : 'text-amber-400'
+                                rule.direction === 'inbound' ? 'text-success' : 'text-warning'
                               }
                             >
                               {rule.direction}
@@ -183,12 +184,12 @@ export default function SecurityGroupModal({ onClose }: { onClose: () => void })
                           <td className="py-1 pr-2">{rule.protocol}</td>
                           <td className="py-1 pr-2 font-mono">{rule.portRange}</td>
                           <td className="py-1 pr-2 font-mono">{rule.sourceOrDest}</td>
-                          <td className="py-1 pr-2 text-slate-500">{rule.description || '—'}</td>
+                          <td className="py-1 pr-2 text-ink-5">{rule.description || '—'}</td>
                           <td className="py-1 text-right">
                             <button
                               type="button"
                               onClick={() => removeSecurityRule(sg.id, rule.id)}
-                              className="rounded p-1 text-slate-600 hover:bg-red-500/10 hover:text-red-400"
+                              className="rounded p-1 text-ink-6 hover:bg-danger/10 hover:text-danger"
                               aria-label="Remove rule"
                             >
                               <X size={12} />
@@ -199,7 +200,7 @@ export default function SecurityGroupModal({ onClose }: { onClose: () => void })
                     </tbody>
                   </table>
                 ) : (
-                  <p className="py-1 text-[10px] text-slate-500">No rules defined.</p>
+                  <p className="py-1 text-[10px] text-ink-5">No rules defined.</p>
                 )}
 
                 <RuleForm sgId={sg.id} />
@@ -208,7 +209,7 @@ export default function SecurityGroupModal({ onClose }: { onClose: () => void })
           ))}
 
           {securityGroups.length === 0 && (
-            <p className="py-8 text-center text-xs text-slate-500">Create your first security group above.</p>
+            <p className="py-8 text-center text-xs text-ink-5">Create your first security group above.</p>
           )}
         </div>
       </div>

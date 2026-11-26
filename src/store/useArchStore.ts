@@ -23,6 +23,12 @@ import { AWS_CATALOG, getAvailabilityZones } from '../data/awsCatalog';
 import { getRegionRates, loadAwsPrices } from '../data/pricingData';
 import { DEFAULT_SGS, THREE_TIER_TEMPLATE, SERVERLESS_EVENT_TEMPLATE } from '../data/starterTemplates';
 import type { ArchCraftProjectFile } from '../utils/projectSerializer';
+import {
+  createSnapshot,
+  insertSnapshot,
+  removeSelectedElements,
+  type ClipboardSnapshot,
+} from '../utils/clipboard';
 
 export type AppNode = Node<AwsNodeData>;
 export type AppEdge = Edge<AwsEdgeData>;
@@ -84,6 +90,8 @@ interface ArchState {
   reactFlowInstance: ReactFlowInstance<AppNode, AppEdge> | null;
   selectedNodeId: string | null;
   selectedEdgeId: string | null;
+  /** App-owned clipboard for copy / cut / paste; deliberately not persisted. */
+  clipboard: ClipboardSnapshot | null;
   prices: AwsPricesFile | null;
   pricingStatus: 'loading' | 'ready' | 'fallback';
 
@@ -104,7 +112,12 @@ interface ArchState {
   updateNodeLabel: (nodeId: string, label: string) => void;
   toggleNodeSecurityGroup: (nodeId: string, sgId: string) => void;
   setNodeParent: (nodeId: string, parentId: string | undefined, adjustedPos: { x: number; y: number }) => void;
-  deleteSelected: () => void;
+  /** All clipboard actions return the number of affected items for HUD feedback. */
+  copySelected: () => number;
+  cutSelected: () => number;
+  pasteClipboard: () => number;
+  duplicateSelected: () => number;
+  deleteSelected: () => number;
 
   updateEdgeData: (edgeId: string, dataPatch: Partial<AwsEdgeData>) => void;
   updateEdgeMeta: (edgeId: string, metaPatch: Partial<Pick<AppEdge, 'animated' | 'type'>>) => void;
@@ -131,6 +144,7 @@ export const useArchStore = create<ArchState>()(
       reactFlowInstance: null,
       selectedNodeId: null,
       selectedEdgeId: null,
+      clipboard: null,
       prices: null,
       pricingStatus: 'loading',
 
@@ -201,9 +215,17 @@ export const useArchStore = create<ArchState>()(
             config: { ...def.defaultConfig },
             securityGroupIds: [],
           },
+          selected: true,
         };
 
-        set({ nodes: [...get().nodes, newNode], selectedNodeId: id, selectedEdgeId: null });
+        set({
+          nodes: [
+            ...get().nodes.map((node) => (node.selected ? { ...node, selected: false } : node)),
+            newNode,
+          ],
+          selectedNodeId: id,
+          selectedEdgeId: null,
+        });
       },
 
       updateNodeConfig: (nodeId, configPatch) =>
@@ -258,32 +280,78 @@ export const useArchStore = create<ArchState>()(
         });
       },
 
-      deleteSelected: () => {
-        const { selectedNodeId, selectedEdgeId, nodes, edges } = get();
-        if (selectedNodeId) {
-          // Remove the whole nested subtree so no orphaned parentId references remain.
-          const removedIds = new Set<string>();
-          const collectDescendants = (id: string) => {
-            if (removedIds.has(id)) return;
-            removedIds.add(id);
-            for (const child of nodes) {
-              if (child.parentId === id) collectDescendants(child.id);
-            }
-          };
-          collectDescendants(selectedNodeId);
+      copySelected: () => {
+        const { nodes, edges, selectedNodeId, selectedEdgeId } = get();
+        const snapshot = createSnapshot(nodes, edges, { nodeId: selectedNodeId, edgeId: selectedEdgeId });
+        const count = snapshot.nodes.length + snapshot.edges.length;
+        if (count > 0) set({ clipboard: snapshot });
+        return count;
+      },
 
-          set({
-            nodes: nodes.filter((n) => !removedIds.has(n.id)),
-            edges: edges.filter((e) => !removedIds.has(e.source) && !removedIds.has(e.target)),
-            selectedNodeId: null,
-            selectedEdgeId: null,
-          });
-        } else if (selectedEdgeId) {
-          set({
-            edges: edges.filter((e) => e.id !== selectedEdgeId),
-            selectedEdgeId: null,
-          });
-        }
+      cutSelected: () => {
+        const { nodes, edges, selectedNodeId, selectedEdgeId } = get();
+        const refs = { nodeId: selectedNodeId, edgeId: selectedEdgeId };
+        const snapshot = createSnapshot(nodes, edges, refs);
+        const count = snapshot.nodes.length + snapshot.edges.length;
+        if (count === 0) return 0;
+
+        const removed = removeSelectedElements(nodes, edges, refs);
+        set({
+          nodes: removed.nodes,
+          edges: removed.edges,
+          clipboard: snapshot,
+          selectedNodeId: null,
+          selectedEdgeId: null,
+        });
+        return count;
+      },
+
+      pasteClipboard: () => {
+        const { clipboard, nodes, edges } = get();
+        if (!clipboard) return 0;
+
+        const pasted = insertSnapshot(clipboard, nodes, edges);
+        if (pasted.count === 0) return 0;
+
+        set({
+          nodes: pasted.nodes,
+          edges: pasted.edges,
+          selectedNodeId: pasted.selectedNodeId,
+          selectedEdgeId: null,
+        });
+        return pasted.count;
+      },
+
+      duplicateSelected: () => {
+        const { nodes, edges, selectedNodeId, selectedEdgeId } = get();
+        const snapshot = createSnapshot(nodes, edges, { nodeId: selectedNodeId, edgeId: selectedEdgeId });
+        if (snapshot.nodes.length === 0 && snapshot.edges.length === 0) return 0;
+
+        const pasted = insertSnapshot(snapshot, nodes, edges);
+        set({
+          nodes: pasted.nodes,
+          edges: pasted.edges,
+          selectedNodeId: pasted.selectedNodeId,
+          selectedEdgeId: null,
+        });
+        return pasted.count;
+      },
+
+      deleteSelected: () => {
+        const { nodes, edges, selectedNodeId, selectedEdgeId } = get();
+        const removed = removeSelectedElements(nodes, edges, {
+          nodeId: selectedNodeId,
+          edgeId: selectedEdgeId,
+        });
+        if (removed.count === 0) return 0;
+
+        set({
+          nodes: removed.nodes,
+          edges: removed.edges,
+          selectedNodeId: null,
+          selectedEdgeId: null,
+        });
+        return removed.count;
       },
 
       updateEdgeData: (edgeId, dataPatch) =>

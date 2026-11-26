@@ -25,6 +25,7 @@ import {
 import type { AwsNodeData, AwsServiceType } from '../types/architecture';
 import ContainerNode from './nodes/ContainerNode';
 import ServiceNode from './nodes/ServiceNode';
+import ShortcutHud from './ShortcutHud';
 
 const nodeTypes: NodeTypes = {
   containerNode: ContainerNode,
@@ -150,7 +151,6 @@ function CanvasBoardInner({
   const onConnect = useArchStore((s) => s.onConnect);
   const addServiceNode = useArchStore((s) => s.addServiceNode);
   const setNodeParent = useArchStore((s) => s.setNodeParent);
-  const deleteSelected = useArchStore((s) => s.deleteSelected);
   const setViewport = useArchStore((s) => s.setViewport);
   const setReactFlowInstance = useArchStore((s) => s.setReactFlowInstance);
 
@@ -271,27 +271,6 @@ function CanvasBoardInner({
     [setViewport]
   );
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Delete' && event.key !== 'Backspace') return;
-      const target = event.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
-      event.preventDefault();
-      deleteSelected();
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [deleteSelected]);
-
   // Entering focus mode: drop selection outlines and re-frame the diagram in the full-width canvas.
   useEffect(() => {
     if (!focusMode) return;
@@ -302,43 +281,48 @@ function CanvasBoardInner({
     return () => cancelAnimationFrame(frame);
   }, [focusMode, fitView]);
 
+  // Shift + drag draws a marquee instead of panning the canvas.
   return (
-    <ReactFlow<AppNode, AppEdge>
-      nodes={nodes}
-      edges={edges}
-      nodeTypes={nodeTypes}
-      onNodesChange={onNodesChange}
-      onEdgesChange={onEdgesChange}
-      onConnect={onConnect}
-      isValidConnection={isValidConnection}
-      onSelectionChange={handleSelectionChange}
-      onInit={handleInit}
-      onMoveEnd={handleMoveEnd}
-      onDrop={handleDrop}
-      onDragOver={handleDragOver}
-      onNodeDragStop={handleNodeDragStop}
-      forceColorMode="dark"
-      connectionMode={ConnectionMode.Loose}
-      deleteKeyCode={null}
-      fitView={!skipInitialFitView}
-      fitViewOptions={{ padding: 0.18 }}
-      minZoom={0.2}
-      maxZoom={1.8}
-      defaultEdgeOptions={{ type: 'smoothstep' }}
-    >
-      <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="#1e293b" />
-      {!focusMode && (
-        <>
-          <Controls showInteractive={false} />
-          <MiniMap
-            pannable
-            zoomable
-            maskColor="rgba(9, 13, 22, 0.75)"
-            nodeColor={(node) => AWS_CATALOG[(node.data as AwsNodeData).serviceType]?.color ?? '#475569'}
-          />
-        </>
-      )}
-    </ReactFlow>
+    <div className="relative h-full w-full">
+      <ReactFlow<AppNode, AppEdge>
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={nodeTypes}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
+        onConnect={onConnect}
+        isValidConnection={isValidConnection}
+        onSelectionChange={handleSelectionChange}
+        onInit={handleInit}
+        onMoveEnd={handleMoveEnd}
+        onDrop={handleDrop}
+        onDragOver={handleDragOver}
+        onNodeDragStop={handleNodeDragStop}
+        forceColorMode="dark"
+        connectionMode={ConnectionMode.Loose}
+        deleteKeyCode={null}
+        selectionKeyCode="Shift"
+        fitView={!skipInitialFitView}
+        fitViewOptions={{ padding: 0.18 }}
+        minZoom={0.2}
+        maxZoom={1.8}
+        defaultEdgeOptions={{ type: 'smoothstep' }}
+      >
+        <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="#1e293b" />
+        {!focusMode && (
+          <>
+            <Controls showInteractive={false} />
+            <MiniMap
+              pannable
+              zoomable
+              maskColor="rgba(9, 13, 22, 0.75)"
+              nodeColor={(node) => AWS_CATALOG[(node.data as AwsNodeData).serviceType]?.color ?? '#475569'}
+            />
+          </>
+        )}
+      </ReactFlow>
+      <ShortcutHud />
+    </div>
   );
 }
 

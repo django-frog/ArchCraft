@@ -14,7 +14,7 @@ A browser-based AWS architecture designer with live cost estimates and Well-Arch
 - **Stateful Security Groups & Port Linting** — define inbound and outbound rules by CIDR or by chaining another Security Group, then attach groups to EC2, RDS, ElastiCache, ALB, and Interface VPC Endpoints. Live validation checks every connection's port against the target's inbound rules (`SEC-06`).
 - **Well-Architected Linter** — a real-time `0–100` health score and slide-over Advisor drawer covering Security, Reliability, Networking, and FinOps rules, with per-node finding badges and actionable remediation.
 - **Zero-Backend Sharing & Exports** — lossless `#arch=` LZ-string URL hash sharing that preserves exact container dimensions and viewport zoom, `.archcraft.json` import/export (file upload, drag-and-drop, or pasted JSON), and a Markdown specification with a bill-of-materials table, VPC Route Tables, a Security Group firewall matrix, a Well-Architected review, and a Mermaid diagram.
-- **Canvas UX** — Focus Mode for clean screenshots, keyboard copy/paste/duplicate (`Ctrl+C` / `Ctrl+V` / `Ctrl+D`), smart default ports when connecting services, animated dashed-flow toggles, and reconnectable edges.
+- **Canvas UX** — Shift + drag marquee selection with a live shortcut HUD, keyboard copy/cut/paste/duplicate (`Ctrl/Cmd+C` / `X` / `V` / `D`) for multiple selected items, Focus Mode for clean screenshots, smart default ports when connecting services, animated dashed-flow toggles, and reconnectable edges.
 - **Local persistence** — work is saved to `sessionStorage` automatically.
 
 ## Getting Started
@@ -24,7 +24,20 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite. To refresh the bundled AWS On-Demand pricing data from the public AWS Price List Bulk API:
+Open the local URL printed by Vite.
+
+### Canvas shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Shift + drag` | Marquee-select multiple nodes and connections |
+| `Ctrl/Cmd + C` / `X` / `V` | Copy / cut / paste the selection (IDs, nesting and edges are remapped) |
+| `Ctrl/Cmd + D` | Duplicate the selection in place |
+| `Delete` / `Backspace` | Delete the selection |
+
+A glass HUD follows the pointer while `Shift` is held and confirms every applied shortcut, so the canvas always communicates the current mode.
+
+To refresh the bundled AWS On-Demand pricing data from the public AWS Price List Bulk API:
 
 ```bash
 npm run sync-prices

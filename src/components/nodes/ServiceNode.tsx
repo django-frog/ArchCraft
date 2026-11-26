@@ -14,6 +14,7 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
+import { useReadOnly } from '../../context/ReadOnlyContext';
 import { AWS_CATALOG } from '../../data/awsCatalog';
 import { getRegionRates } from '../../data/pricingData';
 import { useArchitectureLint } from '../../hooks/useArchitectureLint';
@@ -53,6 +54,7 @@ const ServiceNode = memo(({ id, data, selected }: NodeProps<AppNode>) => {
   const theme = useUiStore((s) => s.theme);
   const securityGroups = useArchStore((s) => s.securityGroups);
   const updateNodeLabel = useArchStore((s) => s.updateNodeLabel);
+  const readOnly = useReadOnly();
   const { findings } = useArchitectureLint();
   const nodeFindings = findings.filter((finding) => finding.targetId === id);
 
@@ -80,7 +82,9 @@ const ServiceNode = memo(({ id, data, selected }: NodeProps<AppNode>) => {
           id={handle.id}
           type="source"
           position={handle.position}
-          className="!h-3 !w-3 !rounded-full !border-2 !border-canvas !bg-ink-6 transition-all hover:!h-3.5 hover:!w-3.5 hover:!bg-accent"
+          className={`!h-3 !w-3 !rounded-full !border-2 !border-canvas !bg-ink-6 transition-all hover:!h-3.5 hover:!w-3.5 hover:!bg-accent ${
+            readOnly ? '!pointer-events-none !opacity-0' : ''
+          }`}
         />
       ))}
 
@@ -91,12 +95,21 @@ const ServiceNode = memo(({ id, data, selected }: NodeProps<AppNode>) => {
         >
           <Icon size={15} />
         </span>
-        <input
-          className="nodrag min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-0.5 text-[12px] font-semibold text-ink outline-none hover:border-line-strong focus:border-accent/70 focus:bg-surface"
-          value={data.label}
-          onChange={(event) => updateNodeLabel(id, event.target.value)}
-          aria-label="Node label"
-        />
+        {readOnly ? (
+          <span
+            className="min-w-0 flex-1 truncate px-1 py-0.5 text-[12px] font-semibold text-ink"
+            title={data.label}
+          >
+            {data.label}
+          </span>
+        ) : (
+          <input
+            className="nodrag min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-0.5 text-[12px] font-semibold text-ink outline-none hover:border-line-strong focus:border-accent/70 focus:bg-surface"
+            value={data.label}
+            onChange={(event) => updateNodeLabel(id, event.target.value)}
+            aria-label="Node label"
+          />
+        )}
         <span
           className="shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide"
           style={{ backgroundColor: `${def.color}1f`, color: serviceTextColor(def.color, theme) }}

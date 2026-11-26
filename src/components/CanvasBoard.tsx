@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import type { DragEvent } from 'react';
 import {
   Background,
@@ -16,6 +16,7 @@ import {
   type OnInit,
   type OnSelectionChangeFunc,
 } from '@xyflow/react';
+import { ReadOnlyContext } from '../context/ReadOnlyContext';
 import { AWS_CATALOG } from '../data/awsCatalog';
 import {
   type AppEdge,
@@ -141,9 +142,11 @@ function findContainer(
 
 function CanvasBoardInner({
   focusMode,
+  readOnly,
   skipInitialFitView,
 }: {
   focusMode: boolean;
+  readOnly: boolean;
   skipInitialFitView: boolean;
 }) {
   const theme = useUiStore((s) => s.theme);
@@ -160,6 +163,16 @@ function CanvasBoardInner({
 
   const { screenToFlowPosition, fitView } = useReactFlow<AppNode, AppEdge>();
   const updateNodeInternals = useUpdateNodeInternals();
+
+  // Imported projects can carry selected flags; never show selection rings in review mode.
+  const displayNodes = useMemo(
+    () => (readOnly ? nodes.map((node) => (node.selected ? { ...node, selected: false } : node)) : nodes),
+    [nodes, readOnly]
+  );
+  const displayEdges = useMemo(
+    () => (readOnly ? edges.map((edge) => (edge.selected ? { ...edge, selected: false } : edge)) : edges),
+    [edges, readOnly]
+  );
 
   const handleDrop = useCallback(
     (event: DragEvent<HTMLDivElement>) => {
@@ -285,57 +298,67 @@ function CanvasBoardInner({
     return () => cancelAnimationFrame(frame);
   }, [focusMode, fitView]);
 
-  // Shift + drag draws a marquee instead of panning the canvas.
+  // Shift + drag draws a marquee instead of panning the canvas (editing only).
   return (
     <div className="relative h-full w-full">
-      <ReactFlow<AppNode, AppEdge>
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onConnect={onConnect}
-        isValidConnection={isValidConnection}
-        onSelectionChange={handleSelectionChange}
-        onInit={handleInit}
-        onMoveEnd={handleMoveEnd}
-        onDrop={handleDrop}
-        onDragOver={handleDragOver}
-        onNodeDragStop={handleNodeDragStop}
-        forceColorMode={theme}
-        connectionMode={ConnectionMode.Loose}
-        deleteKeyCode={null}
-        selectionKeyCode="Shift"
-        fitView={!skipInitialFitView}
-        fitViewOptions={{ padding: 0.18 }}
-        minZoom={0.2}
-        maxZoom={1.8}
-        defaultEdgeOptions={{ type: 'smoothstep' }}
-      >
-        <Background variant={BackgroundVariant.Dots} gap={22} size={1} color={runtime.gridDot} />
-        {!focusMode && (
-          <>
-            <Controls showInteractive={false} />
-            <MiniMap
-              pannable
-              zoomable
-              maskColor={runtime.minimapMask}
-              nodeColor={(node) => AWS_CATALOG[(node.data as AwsNodeData).serviceType]?.color ?? runtime.nodeFallback}
-            />
-          </>
-        )}
-      </ReactFlow>
-      <ShortcutHud />
+      <ReadOnlyContext.Provider value={readOnly}>
+        <ReactFlow<AppNode, AppEdge>
+          nodes={displayNodes}
+          edges={displayEdges}
+          nodeTypes={nodeTypes}
+          onNodesChange={readOnly ? undefined : onNodesChange}
+          onEdgesChange={readOnly ? undefined : onEdgesChange}
+          onConnect={readOnly ? undefined : onConnect}
+          isValidConnection={isValidConnection}
+          onSelectionChange={readOnly ? undefined : handleSelectionChange}
+          onInit={handleInit}
+          onMoveEnd={handleMoveEnd}
+          onDrop={readOnly ? undefined : handleDrop}
+          onDragOver={readOnly ? undefined : handleDragOver}
+          onNodeDragStop={readOnly ? undefined : handleNodeDragStop}
+          nodesDraggable={!readOnly}
+          nodesConnectable={!readOnly}
+          elementsSelectable={!readOnly}
+          edgesReconnectable={!readOnly}
+          forceColorMode={theme}
+          connectionMode={ConnectionMode.Loose}
+          deleteKeyCode={null}
+          selectionKeyCode={readOnly ? null : 'Shift'}
+          fitView={!skipInitialFitView}
+          fitViewOptions={{ padding: 0.18 }}
+          minZoom={0.2}
+          maxZoom={1.8}
+          defaultEdgeOptions={{ type: 'smoothstep' }}
+        >
+          <Background variant={BackgroundVariant.Dots} gap={22} size={1} color={runtime.gridDot} />
+          {!focusMode && (
+            <>
+              <Controls showInteractive={false} />
+              {!readOnly && (
+                <MiniMap
+                  pannable
+                  zoomable
+                  maskColor={runtime.minimapMask}
+                  nodeColor={(node) => AWS_CATALOG[(node.data as AwsNodeData).serviceType]?.color ?? runtime.nodeFallback}
+                />
+              )}
+            </>
+          )}
+        </ReactFlow>
+      </ReadOnlyContext.Provider>
+      {!readOnly && <ShortcutHud />}
     </div>
   );
 }
 
 export default function CanvasBoard({
   focusMode = false,
+  readOnly = false,
   skipInitialFitView = false,
 }: {
   focusMode?: boolean;
+  readOnly?: boolean;
   skipInitialFitView?: boolean;
 }) {
-  return <CanvasBoardInner focusMode={focusMode} skipInitialFitView={skipInitialFitView} />;
+  return <CanvasBoardInner focusMode={focusMode} readOnly={readOnly} skipInitialFitView={skipInitialFitView} />;
 }

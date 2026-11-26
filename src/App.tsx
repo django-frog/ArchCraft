@@ -6,9 +6,11 @@ import CanvasBoard from './components/CanvasBoard';
 import DockPanel from './components/DockPanel';
 import ExportModal from './components/ExportModal';
 import InspectorPanel from './components/InspectorPanel';
+import ReadOnlyNotice from './components/ReadOnlyNotice';
 import SecurityGroupModal from './components/SecurityGroupModal';
 import Sidebar from './components/Sidebar';
 import TopToolbar from './components/TopToolbar';
+import { useIsSmallScreen } from './hooks/useIsSmallScreen';
 import { useArchStore } from './store/useArchStore';
 import { useUiStore } from './store/useUiStore';
 import { applyTheme } from './theme';
@@ -23,6 +25,7 @@ export default function App() {
   const importProject = useArchStore((s) => s.importProject);
   const initializePricing = useArchStore((s) => s.initializePricing);
   const theme = useUiStore((s) => s.theme);
+  const readOnly = useIsSmallScreen();
   const [securityGroupsOpen, setSecurityGroupsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [advisorOpen, setAdvisorOpen] = useState(false);
@@ -34,6 +37,8 @@ export default function App() {
   });
   const [focusMode, setFocusMode] = useState(false);
   const [exitPillVisible, setExitPillVisible] = useState(true);
+  // Focus mode is a desktop-only presentation state; review mode always shows the normal canvas.
+  const editorFocusMode = focusMode && !readOnly;
 
   // The store toggles the document theme immediately; this also covers rehydration
   // of a saved preference and any theme changed in another tab.
@@ -130,17 +135,17 @@ export default function App() {
 
   // Escape always returns from the design-only view.
   useEffect(() => {
-    if (!focusMode) return;
+    if (!editorFocusMode) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setFocusMode(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [focusMode]);
+  }, [editorFocusMode]);
 
   // The exit control fades out after inactivity so screenshots stay clean.
   useEffect(() => {
-    if (!focusMode) return;
+    if (!editorFocusMode) return;
     let timer = window.setTimeout(() => setExitPillVisible(false), 2500);
     const reveal = () => {
       setExitPillVisible(true);
@@ -152,7 +157,7 @@ export default function App() {
       window.clearTimeout(timer);
       window.removeEventListener('mousemove', reveal);
     };
-  }, [focusMode]);
+  }, [editorFocusMode]);
 
   const enterFocusMode = () => {
     setSecurityGroupsOpen(false);
@@ -166,7 +171,9 @@ export default function App() {
   return (
     <ReactFlowProvider>
       <div className="flex h-full w-full flex-col overflow-hidden bg-canvas text-ink">
-        {!focusMode && (
+        {readOnly && <ReadOnlyNotice />}
+
+        {!editorFocusMode && !readOnly && (
           <TopToolbar
             onOpenSecurityGroups={() => setSecurityGroupsOpen(true)}
             onOpenExport={() => setExportOpen(true)}
@@ -176,34 +183,36 @@ export default function App() {
         )}
 
         <div className="flex min-h-0 flex-1">
-          {!focusMode && (
+          {!editorFocusMode && !readOnly && (
             <DockPanel side="left" panel="palette" label="Service Palette" widthClass="w-64">
               <Sidebar />
             </DockPanel>
           )}
           <main className="relative min-w-0 flex-1">
-            <CanvasBoard focusMode={focusMode} skipInitialFitView={skipInitialFitView} />
+            <CanvasBoard focusMode={editorFocusMode} readOnly={readOnly} skipInitialFitView={skipInitialFitView} />
           </main>
-          {!focusMode && (
+          {!editorFocusMode && !readOnly && (
             <DockPanel side="right" panel="inspector" label="Inspector" widthClass="w-[22rem]">
               <InspectorPanel />
             </DockPanel>
           )}
         </div>
 
-        {!focusMode && (
+        {!editorFocusMode && !readOnly && (
           <AdvisorDrawer
             isOpen={advisorOpen}
             onClose={() => setAdvisorOpen(false)}
             onOpenSecurityGroups={() => setSecurityGroupsOpen(true)}
           />
         )}
-        {securityGroupsOpen && <SecurityGroupModal onClose={() => setSecurityGroupsOpen(false)} />}
-        {exportOpen && <ExportModal onClose={() => setExportOpen(false)} />}
+        {!readOnly && securityGroupsOpen && <SecurityGroupModal onClose={() => setSecurityGroupsOpen(false)} />}
+        {!readOnly && exportOpen && <ExportModal onClose={() => setExportOpen(false)} />}
 
-        {!focusMode && hashBanner && (
+        {!editorFocusMode && hashBanner && (
           <div
-            className={`fixed left-1/2 top-3 z-[60] flex max-w-lg -translate-x-1/2 items-start gap-2 rounded-lg border px-3 py-2 text-[11px] shadow-xl backdrop-blur ${
+            className={`fixed left-1/2 z-[60] flex max-w-lg -translate-x-1/2 items-start gap-2 rounded-lg border px-3 py-2 text-[11px] shadow-xl backdrop-blur ${
+              readOnly ? 'top-24' : 'top-3'
+            } ${
               hashBanner.kind === 'success'
                 ? 'border-success/40 bg-badge-success/90 text-badge-success-ink'
                 : 'border-danger/40 bg-badge-danger/90 text-badge-danger-ink'
@@ -227,7 +236,7 @@ export default function App() {
           </div>
         )}
 
-        {!focusMode && (
+        {!editorFocusMode && !readOnly && (
           <div className="fixed bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-line-strong/70 bg-surface/75 px-3 py-1.5 text-[10px] text-ink-4 shadow-lg backdrop-blur">
             <span>
               Built by <span className="font-medium text-ink-2">Mohammad Hamdan</span>
@@ -253,7 +262,7 @@ export default function App() {
           </div>
         )}
 
-        {focusMode && (
+        {editorFocusMode && (
           <button
             type="button"
             onClick={() => setFocusMode(false)}

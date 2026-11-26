@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
 import { Boxes, Globe, Layers2, MapPin, Route } from 'lucide-react';
+import { useReadOnly } from '../../context/ReadOnlyContext';
 import { AWS_CATALOG } from '../../data/awsCatalog';
 import { useArchitectureLint } from '../../hooks/useArchitectureLint';
 import { type AppNode, useArchStore } from '../../store/useArchStore';
@@ -13,6 +14,7 @@ const ContainerNode = memo(({ id, data, selected }: NodeProps<AppNode>) => {
   const selectNode = useArchStore((s) => s.setSelectedNode);
   const theme = useUiStore((s) => s.theme);
   const runtime = THEME_RUNTIME[theme];
+  const readOnly = useReadOnly();
   const { findings } = useArchitectureLint();
   const nodeFindings = findings.filter((finding) => finding.targetId === id);
 
@@ -49,14 +51,16 @@ const ContainerNode = memo(({ id, data, selected }: NodeProps<AppNode>) => {
       className={`relative h-full w-full overflow-hidden rounded-xl border-2 ${border} ${surface} ${
         selected ? 'ring-2 ring-accent/50 ring-offset-2 ring-offset-canvas' : ''
       }`}
-      onDoubleClick={() => selectNode(id)}
+      onDoubleClick={() => {
+        if (!readOnly) selectNode(id);
+      }}
     >
       <FindingBadge findings={nodeFindings} />
 
       <NodeResizer
         minWidth={isVpc ? 420 : 320}
         minHeight={isVpc ? 320 : 240}
-        isVisible={selected}
+        isVisible={selected && !readOnly}
         color={accent}
         handleStyle={{
           width: 12,
@@ -135,13 +139,17 @@ const ContainerNode = memo(({ id, data, selected }: NodeProps<AppNode>) => {
         id="container-top"
         type="target"
         position={Position.Top}
-        className="!h-3 !w-3 !border-2 !border-canvas !bg-ink-6 opacity-0"
+        className={`!h-3 !w-3 !border-2 !border-canvas !bg-ink-6 opacity-0 ${
+          readOnly ? '!pointer-events-none' : ''
+        }`}
       />
       <Handle
         id="container-bottom"
         type="source"
         position={Position.Bottom}
-        className="!h-3 !w-3 !border-2 !border-canvas !bg-ink-6 opacity-0"
+        className={`!h-3 !w-3 !border-2 !border-canvas !bg-ink-6 opacity-0 ${
+          readOnly ? '!pointer-events-none' : ''
+        }`}
       />
     </div>
   );

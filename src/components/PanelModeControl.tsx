@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ChevronDown,
   Eye,
   EyeOff,
   PanelLeft,
   PanelRight,
-  PanelTop,
   Pin,
-  PinOff,
   type LucideIcon,
 } from 'lucide-react';
 import { useUiStore, type PanelMode, type WorkspacePanel } from '../store/useUiStore';
@@ -15,7 +12,6 @@ import { useUiStore, type PanelMode, type WorkspacePanel } from '../store/useUiS
 interface PanelModeControlProps {
   panel: WorkspacePanel;
   label: string;
-  variant?: 'rail' | 'inline';
   side?: 'left' | 'right';
 }
 
@@ -25,12 +21,7 @@ const MODE_OPTIONS: { mode: PanelMode; label: string; hint: string; icon: Lucide
   { mode: 'hidden', label: 'Hidden', hint: 'Only this handle stays visible', icon: EyeOff },
 ];
 
-export default function PanelModeControl({
-  panel,
-  label,
-  variant = 'rail',
-  side = 'left',
-}: PanelModeControlProps) {
+export default function PanelModeControl({ panel, label, side = 'left' }: PanelModeControlProps) {
   const mode = useUiStore((s) => s.panelModes[panel]);
   const setPanelMode = useUiStore((s) => s.setPanelMode);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -57,32 +48,11 @@ export default function PanelModeControl({
     };
   }, [menuOpen]);
 
-  // The toolbar only needs pinned/auto — a permanently hidden actions bar would
-  // just be a dead control.
-  const options = panel === 'actions' ? MODE_OPTIONS.filter((option) => option.mode !== 'hidden') : MODE_OPTIONS;
-  const current = options.find((option) => option.mode === mode) ?? options[1];
+  const current = MODE_OPTIONS.find((option) => option.mode === mode) ?? MODE_OPTIONS[1];
   const PanelIcon =
-    mode === 'pinned'
-      ? Pin
-      : mode === 'hidden'
-        ? EyeOff
-        : panel === 'actions'
-          ? PanelTop
-          : side === 'right'
-            ? PanelRight
-            : PanelLeft;
+    mode === 'pinned' ? Pin : mode === 'hidden' ? EyeOff : side === 'right' ? PanelRight : PanelLeft;
 
-  const menuPosition =
-    variant === 'inline'
-      ? 'right-0 top-full mt-2'
-      : side === 'left'
-        ? 'left-full top-0 ml-2'
-        : 'right-full top-0 mr-2';
-
-  const quickAction = () => {
-    setPanelMode(panel, mode === 'pinned' ? 'auto' : 'pinned');
-    setMenuOpen(false);
-  };
+  const menuPosition = side === 'left' ? 'left-full top-0 ml-2' : 'right-full top-0 mr-2';
 
   return (
     <div ref={rootRef} className="relative">
@@ -93,21 +63,11 @@ export default function PanelModeControl({
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         title={`${label}: ${current.label} — click to change`}
-        className={
-          variant === 'rail'
-            ? `flex h-7 w-7 items-center justify-center rounded-md border border-line-strong/80 bg-surface-2/90 text-ink-4 shadow-lg backdrop-blur transition-colors hover:border-accent/60 hover:text-accent-hover ${
-                menuOpen ? 'border-accent/60 text-accent-hover' : ''
-              }`
-            : `flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors ${
-                menuOpen
-                  ? 'border-accent/60 bg-surface-3 text-accent-ink'
-                  : 'border-line-strong bg-surface-2 text-ink-3 hover:border-accent/60 hover:bg-surface-3'
-              }`
-        }
+        className={`flex h-7 w-7 items-center justify-center rounded-md border border-line-strong/80 bg-surface-2/90 text-ink-4 shadow-lg backdrop-blur transition-colors hover:border-accent/60 hover:text-accent-hover ${
+          menuOpen ? 'border-accent/60 text-accent-hover' : ''
+        }`}
       >
         <PanelIcon size={14} />
-        {variant === 'inline' && <span>{label}</span>}
-        {variant === 'inline' && <ChevronDown size={11} className="opacity-60" />}
       </button>
 
       {menuOpen && (
@@ -120,19 +80,7 @@ export default function PanelModeControl({
             {label} visibility
           </div>
 
-          <button
-            type="button"
-            role="menuitem"
-            onClick={quickAction}
-            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] text-accent-hover transition-colors hover:bg-surface-3"
-          >
-            {mode === 'pinned' ? <PinOff size={13} /> : <Pin size={13} />}
-            {mode === 'pinned' ? 'Unpin (switch to auto-hide)' : 'Pin in place'}
-          </button>
-
-          <div className="my-1 h-px bg-surface-3" />
-
-          {options.map((option) => {
+          {MODE_OPTIONS.map((option) => {
             const OptionIcon = option.icon;
             const selected = option.mode === mode;
             return (

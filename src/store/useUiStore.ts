@@ -3,7 +3,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { applyTheme, isTheme, resolveInitialTheme, THEME_STORAGE_KEY, type Theme } from '../theme';
 
 export type PanelMode = 'pinned' | 'auto' | 'hidden';
-export type WorkspacePanel = 'palette' | 'inspector' | 'actions';
+export type WorkspacePanel = 'palette' | 'inspector';
 
 type PanelModes = Record<WorkspacePanel, PanelMode>;
 
@@ -15,12 +15,10 @@ interface UiState {
   toggleTheme: () => void;
 }
 
-// Auto-hide the sidebars so the diagram gets the space by default, but keep the
-// main actions visible until the user chooses otherwise.
+// Auto-hide the sidebars so the diagram gets the space by default.
 export const DEFAULT_PANEL_MODES: PanelModes = {
   palette: 'auto',
   inspector: 'auto',
-  actions: 'pinned',
 };
 
 const isPanelMode = (value: unknown): value is PanelMode =>
@@ -56,10 +54,7 @@ export const useUiStore = create<UiState>()(
         if (saved?.panelModes) {
           (Object.keys(DEFAULT_PANEL_MODES) as WorkspacePanel[]).forEach((panel) => {
             const mode = saved.panelModes?.[panel];
-            if (!isPanelMode(mode)) return;
-            // Older sessions may have hidden the actions bar; it now has only
-            // pinned/auto modes, so restore a usable default for it.
-            panelModes[panel] = panel === 'actions' && mode === 'hidden' ? 'auto' : mode;
+            if (isPanelMode(mode)) panelModes[panel] = mode;
           });
         }
 

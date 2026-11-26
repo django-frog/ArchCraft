@@ -20,7 +20,6 @@ import { useArchitectureLint } from '../hooks/useArchitectureLint';
 import { useArchStore } from '../store/useArchStore';
 import { useUiStore } from '../store/useUiStore';
 import ImportModal from './ImportModal';
-import PanelModeControl from './PanelModeControl';
 import ShareModal from './ShareModal';
 
 interface TopToolbarProps {
@@ -145,24 +144,18 @@ export default function TopToolbar(props: TopToolbarProps) {
   const setProjectName = useArchStore((s) => s.setProjectName);
   const region = useArchStore((s) => s.region);
   const setRegion = useArchStore((s) => s.setRegion);
-  const actionsMode = useUiStore((s) => s.panelModes.actions);
   const theme = useUiStore((s) => s.theme);
   const toggleTheme = useUiStore((s) => s.toggleTheme);
   const [importOpen, setImportOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
-  const [actionsHovered, setActionsHovered] = useState(false);
 
-  // Pinned keeps the actions inline; auto reveals them on hover or keyboard focus
-  // of the handle. Hidden is intentionally not offered for the actions bar.
-  const actionsVisible = actionsMode === 'pinned' || (actionsMode === 'auto' && actionsHovered);
   const actionProps: ToolbarActionsProps = {
     ...props,
     onOpenImport: () => setImportOpen(true),
     onOpenShare: () => setShareOpen(true),
   };
 
-  // Always visible in the header's top-right corner, independent of the
-  // actions panel mode (pinned / auto).
+  // Always visible in the header's top-right corner.
   const themeToggle = (
     <button
       type="button"
@@ -211,29 +204,7 @@ export default function TopToolbar(props: TopToolbarProps) {
         </label>
 
         <div className="ml-auto flex items-center gap-2">
-          {actionsMode === 'pinned' ? (
-            <>
-              <ToolbarActions {...actionProps} />
-              <PanelModeControl panel="actions" label="Actions" variant="inline" />
-            </>
-          ) : (
-            <div
-              className="flex items-center gap-2 py-2 pl-4 -my-2"
-              onMouseEnter={() => setActionsHovered(true)}
-              onMouseLeave={() => setActionsHovered(false)}
-              onFocus={() => setActionsHovered(true)}
-              onBlur={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setActionsHovered(false);
-              }}
-            >
-              <PanelModeControl panel="actions" label="Actions" variant="inline" />
-              {actionsVisible && (
-                <div className="absolute right-14 top-full z-30 rounded-xl border border-line-strong bg-surface-2/95 px-2 pb-2 pt-3 shadow-2xl backdrop-blur">
-                  <ToolbarActions {...actionProps} />
-                </div>
-              )}
-            </div>
-          )}
+          <ToolbarActions {...actionProps} />
           {themeToggle}
         </div>
       </header>

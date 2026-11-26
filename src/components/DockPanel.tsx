@@ -5,7 +5,7 @@ import PanelModeControl from './PanelModeControl';
 
 interface DockPanelProps {
   side: 'left' | 'right';
-  panel: Exclude<WorkspacePanel, 'actions'>;
+  panel: WorkspacePanel;
   label: string;
   widthClass: string;
   children: ReactNode;
@@ -29,7 +29,9 @@ export default function DockPanel({ side, panel, label, widthClass, children }: 
   return (
     <div
       className={`relative z-20 shrink-0 transition-[width] duration-300 ease-out ${
-        open ? widthClass : 'w-8'
+        open
+          ? widthClass
+          : `w-8 bg-surface ${side === 'left' ? 'border-r border-line' : 'border-l border-line'}`
       }`}
       onMouseEnter={() => {
         if (mode === 'auto' && !hovered) setHovered(true);
@@ -69,7 +71,7 @@ export default function DockPanel({ side, panel, label, widthClass, children }: 
             </button>
           </div>
         )}
-        <div className="min-h-0 flex-1">{children}</div>
+        <div className="flex min-h-0 flex-1">{children}</div>
       </div>
 
       {mode !== 'pinned' && (

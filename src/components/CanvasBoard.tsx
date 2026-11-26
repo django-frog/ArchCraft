@@ -22,6 +22,8 @@ import {
   type AppNode,
   useArchStore,
 } from '../store/useArchStore';
+import { useUiStore } from '../store/useUiStore';
+import { THEME_RUNTIME } from '../theme';
 import type { AwsNodeData, AwsServiceType } from '../types/architecture';
 import ContainerNode from './nodes/ContainerNode';
 import ServiceNode from './nodes/ServiceNode';
@@ -144,6 +146,8 @@ function CanvasBoardInner({
   focusMode: boolean;
   skipInitialFitView: boolean;
 }) {
+  const theme = useUiStore((s) => s.theme);
+  const runtime = THEME_RUNTIME[theme];
   const nodes = useArchStore((s) => s.nodes);
   const edges = useArchStore((s) => s.edges);
   const onNodesChange = useArchStore((s) => s.onNodesChange);
@@ -298,7 +302,7 @@ function CanvasBoardInner({
         onDrop={handleDrop}
         onDragOver={handleDragOver}
         onNodeDragStop={handleNodeDragStop}
-        forceColorMode="dark"
+        forceColorMode={theme}
         connectionMode={ConnectionMode.Loose}
         deleteKeyCode={null}
         selectionKeyCode="Shift"
@@ -308,15 +312,15 @@ function CanvasBoardInner({
         maxZoom={1.8}
         defaultEdgeOptions={{ type: 'smoothstep' }}
       >
-        <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="#1e293b" />
+        <Background variant={BackgroundVariant.Dots} gap={22} size={1} color={runtime.gridDot} />
         {!focusMode && (
           <>
             <Controls showInteractive={false} />
             <MiniMap
               pannable
               zoomable
-              maskColor="rgba(9, 13, 22, 0.75)"
-              nodeColor={(node) => AWS_CATALOG[(node.data as AwsNodeData).serviceType]?.color ?? '#475569'}
+              maskColor={runtime.minimapMask}
+              nodeColor={(node) => AWS_CATALOG[(node.data as AwsNodeData).serviceType]?.color ?? runtime.nodeFallback}
             />
           </>
         )}

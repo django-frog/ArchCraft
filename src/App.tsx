@@ -3,12 +3,15 @@ import { ReactFlowProvider } from '@xyflow/react';
 import { AlertOctagon, CircleCheck, ExternalLink, Minimize2, X } from 'lucide-react';
 import AdvisorDrawer from './components/AdvisorDrawer';
 import CanvasBoard from './components/CanvasBoard';
+import DockPanel from './components/DockPanel';
 import ExportModal from './components/ExportModal';
 import InspectorPanel from './components/InspectorPanel';
 import SecurityGroupModal from './components/SecurityGroupModal';
 import Sidebar from './components/Sidebar';
 import TopToolbar from './components/TopToolbar';
 import { useArchStore } from './store/useArchStore';
+import { useUiStore } from './store/useUiStore';
+import { applyTheme } from './theme';
 import { decodeProjectFromUrlHash, parseAndValidateProject } from './utils/projectSerializer';
 
 interface HashBanner {
@@ -19,6 +22,7 @@ interface HashBanner {
 export default function App() {
   const importProject = useArchStore((s) => s.importProject);
   const initializePricing = useArchStore((s) => s.initializePricing);
+  const theme = useUiStore((s) => s.theme);
   const [securityGroupsOpen, setSecurityGroupsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [advisorOpen, setAdvisorOpen] = useState(false);
@@ -30,6 +34,12 @@ export default function App() {
   });
   const [focusMode, setFocusMode] = useState(false);
   const [exitPillVisible, setExitPillVisible] = useState(true);
+
+  // The store toggles the document theme immediately; this also covers rehydration
+  // of a saved preference and any theme changed in another tab.
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
 
   // Load the weekly synced AWS rate file at startup. Built-in us-east-1 rates
   // remain active if the fetch fails (offline / static host without the file).
@@ -155,7 +165,7 @@ export default function App() {
 
   return (
     <ReactFlowProvider>
-      <div className="flex h-full w-full flex-col overflow-hidden bg-[#090d16] text-slate-100">
+      <div className="flex h-full w-full flex-col overflow-hidden bg-canvas text-ink">
         {!focusMode && (
           <TopToolbar
             onOpenSecurityGroups={() => setSecurityGroupsOpen(true)}
@@ -166,11 +176,19 @@ export default function App() {
         )}
 
         <div className="flex min-h-0 flex-1">
-          {!focusMode && <Sidebar />}
+          {!focusMode && (
+            <DockPanel side="left" panel="palette" label="Service Palette" widthClass="w-64">
+              <Sidebar />
+            </DockPanel>
+          )}
           <main className="relative min-w-0 flex-1">
             <CanvasBoard focusMode={focusMode} skipInitialFitView={skipInitialFitView} />
           </main>
-          {!focusMode && <InspectorPanel />}
+          {!focusMode && (
+            <DockPanel side="right" panel="inspector" label="Inspector" widthClass="w-[22rem]">
+              <InspectorPanel />
+            </DockPanel>
+          )}
         </div>
 
         {!focusMode && (
@@ -187,21 +205,21 @@ export default function App() {
           <div
             className={`fixed left-1/2 top-3 z-[60] flex max-w-lg -translate-x-1/2 items-start gap-2 rounded-lg border px-3 py-2 text-[11px] shadow-xl backdrop-blur ${
               hashBanner.kind === 'success'
-                ? 'border-emerald-500/40 bg-emerald-950/90 text-emerald-200'
-                : 'border-red-500/40 bg-red-950/90 text-red-200'
+                ? 'border-success/40 bg-badge-success/90 text-badge-success-ink'
+                : 'border-danger/40 bg-badge-danger/90 text-badge-danger-ink'
             }`}
             role="status"
           >
             {hashBanner.kind === 'success' ? (
-              <CircleCheck size={14} className="mt-0.5 shrink-0 text-emerald-400" />
+              <CircleCheck size={14} className="mt-0.5 shrink-0 text-success" />
             ) : (
-              <AlertOctagon size={14} className="mt-0.5 shrink-0 text-red-400" />
+              <AlertOctagon size={14} className="mt-0.5 shrink-0 text-danger" />
             )}
             <span className="leading-relaxed">{hashBanner.message}</span>
             <button
               type="button"
               onClick={() => setHashBanner(null)}
-              className="ml-1 shrink-0 rounded p-0.5 text-slate-400 hover:bg-white/10 hover:text-white"
+              className="ml-1 shrink-0 rounded p-0.5 text-ink-4 hover:bg-surface-3/60 hover:text-ink"
               aria-label="Dismiss"
             >
               <X size={13} />
@@ -210,25 +228,25 @@ export default function App() {
         )}
 
         {!focusMode && (
-          <div className="fixed bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-slate-700/70 bg-slate-950/75 px-3 py-1.5 text-[10px] text-slate-400 shadow-lg backdrop-blur">
+          <div className="fixed bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-line-strong/70 bg-surface/75 px-3 py-1.5 text-[10px] text-ink-4 shadow-lg backdrop-blur">
             <span>
-              Built by <span className="font-medium text-slate-200">Mohammad Hamdan</span>
+              Built by <span className="font-medium text-ink-2">Mohammad Hamdan</span>
             </span>
-            <span className="text-slate-700">•</span>
+            <span className="text-ink-6">•</span>
             <a
               href="https://github.com/django-frog/ArchCraft"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300 hover:underline"
+              className="inline-flex items-center gap-1 text-accent hover:text-accent-hover hover:underline"
             >
               GitHub <ExternalLink size={10} />
             </a>
-            <span className="text-slate-700">•</span>
+            <span className="text-ink-6">•</span>
             <a
               href="https://www.linkedin.com/in/mohammad-hamdan-824963324/"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300 hover:underline"
+              className="inline-flex items-center gap-1 text-accent hover:text-accent-hover hover:underline"
             >
               LinkedIn <ExternalLink size={10} />
             </a>
@@ -240,13 +258,13 @@ export default function App() {
             type="button"
             onClick={() => setFocusMode(false)}
             title="Exit Focus Mode (Esc)"
-            className={`fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-full border border-slate-600/60 bg-slate-900/80 px-3 py-2 text-[11px] text-slate-300 shadow-xl backdrop-blur transition-all duration-300 hover:border-sky-500/60 hover:text-white ${
+            className={`fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-full border border-line-strong/60 bg-surface-2/80 px-3 py-2 text-[11px] text-ink-3 shadow-xl backdrop-blur transition-all duration-300 hover:border-accent/60 hover:text-ink ${
               exitPillVisible ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
             }`}
           >
             <Minimize2 size={13} />
             Exit Focus Mode
-            <kbd className="rounded border border-slate-600 px-1 font-mono text-[9px]">Esc</kbd>
+            <kbd className="rounded border border-line-strong px-1 font-mono text-[9px]">Esc</kbd>
           </button>
         )}
       </div>

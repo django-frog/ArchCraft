@@ -42,9 +42,9 @@ export default function InspectorPanel() {
     (node.data.serviceType !== 'vpce' || /^interface/i.test(String(node.data.config.endpointType || '')));
 
   return (
-    <aside className="flex w-[22rem] shrink-0 flex-col border-l border-slate-800 bg-slate-950/90">
-      <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-        <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+    <aside className="flex min-h-0 w-full flex-1 flex-col border-l border-line bg-surface/90">
+      <div className="flex items-center justify-between border-b border-line px-4 py-3">
+        <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-ink-4">
           <SlidersHorizontal size={13} /> Inspector
         </div>
         {(node || edge) && (
@@ -54,7 +54,7 @@ export default function InspectorPanel() {
               setSelectedNode(null);
               setSelectedEdge(null);
             }}
-            className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
+            className="rounded p-1 text-ink-5 hover:bg-surface-3 hover:text-ink-2"
             aria-label="Clear selection"
           >
             <X size={14} />
@@ -64,10 +64,10 @@ export default function InspectorPanel() {
 
       {!node && !edge && (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full border border-slate-800 bg-slate-900 text-slate-600">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full border border-line bg-surface-2 text-ink-6">
             <Settings2 size={20} />
           </span>
-          <p className="text-xs leading-relaxed text-slate-500">
+          <p className="text-xs leading-relaxed text-ink-5">
             Select a node or connection on the canvas to edit its configuration.
           </p>
         </div>
@@ -83,55 +83,55 @@ export default function InspectorPanel() {
 
           {showSecurityGroups && (
             <div>
-              <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+              <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wide text-ink-4">
                 <ShieldCheck size={12} /> Security Groups
               </div>
-              <div className="space-y-1.5 rounded-lg border border-slate-800 bg-slate-900/40 p-3">
+              <div className="space-y-1.5 rounded-lg border border-line bg-surface-2/40 p-3">
                 {securityGroups.map((sg) => {
                   const checked = (node.data.securityGroupIds || []).includes(sg.id);
                   return (
                     <label
                       key={sg.id}
-                      className="flex cursor-pointer items-start gap-2 rounded-md px-1 py-1 hover:bg-slate-800/60"
+                      className="flex cursor-pointer items-start gap-2 rounded-md px-1 py-1 hover:bg-surface-3/60"
                     >
                       <input
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleNodeSecurityGroup(node.id, sg.id)}
-                        className="mt-0.5 h-3.5 w-3.5 accent-sky-500"
+                        className="mt-0.5 h-3.5 w-3.5 accent-accent"
                       />
                       <span className="min-w-0">
-                        <span className="block truncate font-mono text-[11px] text-slate-200">{sg.name}</span>
-                        <span className="block truncate text-[9px] text-slate-500">{sg.description}</span>
+                        <span className="block truncate font-mono text-[11px] text-ink-2">{sg.name}</span>
+                        <span className="block truncate text-[9px] text-ink-5">{sg.description}</span>
                       </span>
                     </label>
                   );
                 })}
                 {securityGroups.length === 0 && (
-                  <p className="text-[10px] text-slate-500">No security groups defined yet.</p>
+                  <p className="text-[10px] text-ink-5">No security groups defined yet.</p>
                 )}
               </div>
             </div>
           )}
 
           <div>
-            <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+            <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wide text-ink-4">
               <CircleDollarSign size={12} /> Cost Breakdown
             </div>
-            <div className="space-y-2 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3 text-[11px]">
+            <div className="space-y-2 rounded-lg border border-success/20 bg-success/5 p-3 text-[11px]">
               {estimate?.lineItems.map((item, index) => (
-                <div key={index} className="flex justify-between gap-3 text-slate-400">
+                <div key={index} className="flex justify-between gap-3 text-ink-4">
                   <span className="min-w-0 truncate" title={item.label}>
                     {item.label}
                   </span>
                   <span className="shrink-0 font-mono">${item.amount.toFixed(2)}</span>
                 </div>
               ))}
-              <div className="flex justify-between border-t border-emerald-500/20 pt-2 font-semibold text-emerald-300">
+              <div className="flex justify-between border-t border-success/20 pt-2 font-semibold text-success-ink">
                 <span>Monthly ({region})</span>
                 <span className="font-mono">${(estimate?.monthly ?? 0).toFixed(2)}</span>
               </div>
-              <div className="flex justify-between text-emerald-400/80">
+              <div className="flex justify-between text-success/80">
                 <span>Annual</span>
                 <span className="font-mono">${((estimate?.monthly ?? 0) * 12).toFixed(2)}</span>
               </div>

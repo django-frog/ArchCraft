@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { AWS_CATALOG } from '../data/awsCatalog';
 import { useArchStore } from '../store/useArchStore';
+import { useUiStore } from '../store/useUiStore';
+import { serviceTextColor } from '../theme';
 import type { AwsServiceType, ServiceCategory } from '../types/architecture';
 
 const CATEGORY_ICONS: Record<ServiceCategory, LucideIcon> = {
@@ -39,6 +41,7 @@ const TEMPLATES: { key: 'three-tier' | 'serverless-event' | 'blank'; title: stri
 
 export default function Sidebar() {
   const [search, setSearch] = useState('');
+  const theme = useUiStore((s) => s.theme);
   const addServiceNode = useArchStore((s) => s.addServiceNode);
   const loadTemplate = useArchStore((s) => s.loadTemplate);
   const nodeCount = useArchStore((s) => s.nodes.length);
@@ -69,21 +72,21 @@ export default function Sidebar() {
   };
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-slate-800 bg-slate-950/90">
-      <div className="border-b border-slate-800 p-3">
-        <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+    <aside className="flex min-h-0 w-full flex-1 flex-col border-r border-line bg-surface/90">
+      <div className="border-b border-line p-3">
+        <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-ink-4">
           <Boxes size={13} /> Service Palette
         </div>
         <div className="relative">
-          <Search size={14} className="pointer-events-none absolute left-2.5 top-2.5 text-slate-500" />
+          <Search size={14} className="pointer-events-none absolute left-2.5 top-2.5 text-ink-5" />
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search AWS services…"
-            className="w-full rounded-lg border border-slate-700/70 bg-slate-900 py-2 pl-8 pr-2 text-xs text-slate-100 placeholder:text-slate-600 outline-none focus:border-sky-500"
+            className="w-full rounded-lg border border-line-strong/70 bg-surface-2 py-2 pl-8 pr-2 text-xs text-ink placeholder:text-ink-6 outline-none focus:border-accent"
           />
         </div>
-        <p className="mt-2 text-[10px] leading-relaxed text-slate-500">
+        <p className="mt-2 text-[10px] leading-relaxed text-ink-5">
           Drag onto the canvas or click to add. Drop inside a container to auto-parent it.
         </p>
       </div>
@@ -96,7 +99,7 @@ export default function Sidebar() {
 
           return (
             <section key={category} className="mb-5">
-              <div className="mb-1.5 flex items-center gap-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              <div className="mb-1.5 flex items-center gap-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-ink-5">
                 <CategoryIcon size={11} /> {category}
               </div>
               <div className="space-y-1">
@@ -112,21 +115,21 @@ export default function Sidebar() {
                         event.dataTransfer.effectAllowed = 'move';
                       }}
                       onClick={() => handleAdd(type)}
-                      className="group flex w-full items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 text-left transition-colors hover:border-slate-700 hover:bg-slate-800/60"
+                      className="group flex w-full items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 text-left transition-colors hover:border-line-strong hover:bg-surface-3/60"
                     >
                       <span
                         className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[10px] font-bold"
-                        style={{ backgroundColor: `${def.color}22`, color: def.color }}
+                        style={{ backgroundColor: `${def.color}22`, color: serviceTextColor(def.color, theme) }}
                       >
                         {def.shortName.slice(0, 2)}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[11px] font-medium text-slate-200">{def.name}</span>
-                        <span className="block truncate text-[9px] text-slate-500">
+                        <span className="block truncate text-[11px] font-medium text-ink-2">{def.name}</span>
+                        <span className="block truncate text-[9px] text-ink-5">
                           {def.isContainer ? 'Container' : def.category}
                         </span>
                       </span>
-                      <Plus size={13} className="shrink-0 text-slate-600 group-hover:text-sky-400" />
+                      <Plus size={13} className="shrink-0 text-ink-6 group-hover:text-accent" />
                     </button>
                   );
                 })}
@@ -136,12 +139,12 @@ export default function Sidebar() {
         })}
 
         {CATEGORY_ORDER.every((category) => grouped[category].length === 0) && (
-          <p className="px-2 py-6 text-center text-xs text-slate-500">No services match “{search}”.</p>
+          <p className="px-2 py-6 text-center text-xs text-ink-5">No services match “{search}”.</p>
         )}
       </div>
 
-      <div className="border-t border-slate-800 p-3">
-        <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+      <div className="border-t border-line p-3">
+        <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-ink-4">
           <Sparkles size={13} /> Starter Templates
         </div>
         <div className="space-y-1.5">
@@ -150,10 +153,10 @@ export default function Sidebar() {
               key={template.key}
               type="button"
               onClick={() => loadTemplate(template.key)}
-              className="w-full rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2 text-left transition-colors hover:border-sky-500/50 hover:bg-slate-800/70"
+              className="w-full rounded-lg border border-line bg-surface-2/60 px-2.5 py-2 text-left transition-colors hover:border-accent/50 hover:bg-surface-3/70"
             >
-              <span className="block text-[11px] font-semibold text-slate-200">{template.title}</span>
-              <span className="block text-[9px] leading-snug text-slate-500">{template.description}</span>
+              <span className="block text-[11px] font-semibold text-ink-2">{template.title}</span>
+              <span className="block text-[9px] leading-snug text-ink-5">{template.description}</span>
             </button>
           ))}
         </div>

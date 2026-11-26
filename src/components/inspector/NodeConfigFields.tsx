@@ -162,7 +162,7 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
 };
 
 const fieldClass =
-  'w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-500';
+  'w-full rounded-md border border-line-strong bg-surface-2 px-2 py-1.5 text-xs text-ink outline-none focus:border-accent';
 const ROUTE_TARGETS = ['local', 'igw', 'nat-gw', 'vpce'];
 
 function findParentVpc(nodes: AppNode[], nodeId: string): AppNode | undefined {
@@ -201,11 +201,11 @@ function RouteTableEditor({ routes, onChange }: RouteTableEditorProps) {
 
   return (
     <div>
-      <div className="mb-1 flex items-center justify-between text-[10px] text-slate-500">
+      <div className="mb-1 flex items-center justify-between text-[10px] text-ink-5">
         <span>Route Table</span>
         <button
           type="button"
-          className="flex items-center gap-1 rounded border border-slate-700 px-1.5 py-0.5 text-sky-300 hover:border-sky-500"
+          className="flex items-center gap-1 rounded border border-line-strong px-1.5 py-0.5 text-accent-hover hover:border-accent"
           onClick={() => onChange([...routes, { destination: '', target: 'igw' }])}
         >
           <Plus size={10} /> Add route
@@ -235,7 +235,7 @@ function RouteTableEditor({ routes, onChange }: RouteTableEditorProps) {
             </select>
             <button
               type="button"
-              className="rounded border border-slate-700 p-1.5 text-slate-400 hover:border-red-500 hover:text-red-400"
+              className="rounded border border-line-strong p-1.5 text-ink-4 hover:border-danger hover:text-danger"
               aria-label={`Remove route ${index + 1}`}
               onClick={() => onChange(routes.filter((_, i) => i !== index))}
             >
@@ -243,7 +243,7 @@ function RouteTableEditor({ routes, onChange }: RouteTableEditorProps) {
             </button>
           </div>
         ))}
-        {routes.length === 0 && <p className="text-[10px] text-slate-600">No routes configured.</p>}
+        {routes.length === 0 && <p className="text-[10px] text-ink-6">No routes configured.</p>}
       </div>
     </div>
   );
@@ -313,7 +313,7 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
   return (
     <>
       <div>
-        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-ink-5">
           Display Name
         </label>
         <input
@@ -321,7 +321,7 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
           value={node.data.label}
           onChange={(event) => onUpdateLabel(node.id, event.target.value)}
         />
-        <div className="mt-2 flex items-center gap-2 text-[10px] text-slate-500">
+        <div className="mt-2 flex items-center gap-2 text-[10px] text-ink-5">
           <span
             className="h-2 w-2 rounded-full"
             style={{ backgroundColor: AWS_CATALOG[serviceType].color }}
@@ -332,12 +332,12 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
       </div>
 
       <div>
-        <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+        <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wide text-ink-4">
           <Settings2 size={12} /> Configuration
         </div>
-        <div className="space-y-3 rounded-lg border border-slate-800 bg-slate-900/40 p-3">
+        <div className="space-y-3 rounded-lg border border-line bg-surface-2/40 p-3">
           {CONFIG_FIELDS[serviceType].length === 0 && (
-            <p className="text-[10px] leading-relaxed text-slate-500">
+            <p className="text-[10px] leading-relaxed text-ink-5">
               No settings required. Drop this gateway inside a VPC to attach it.
             </p>
           )}
@@ -370,13 +370,13 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
 
             if (field.type === 'checkbox') {
               return (
-                <label key={field.key} className="flex items-center justify-between gap-2 text-xs text-slate-300">
+                <label key={field.key} className="flex items-center justify-between gap-2 text-xs text-ink-3">
                   {field.label}
                   <input
                     type="checkbox"
                     checked={Boolean(value)}
                     onChange={(event) => updateField(field.key, event.target.checked)}
-                    className="h-4 w-4 accent-sky-500"
+                    className="h-4 w-4 accent-accent"
                   />
                 </label>
               );
@@ -393,7 +393,7 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
 
               return (
                 <label key={field.key} className="block">
-                  <span className="mb-1 block text-[10px] text-slate-500">{field.label}</span>
+                  <span className="mb-1 block text-[10px] text-ink-5">{field.label}</span>
                   <select
                     className={fieldClass}
                     value={isAzField ? (currentAz || String(value ?? '')) : String(value ?? options[0] ?? '')}
@@ -406,7 +406,7 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
                     ))}
                   </select>
                   {isAzField && currentAz && !azOptions.includes(currentAz) && (
-                    <span className="mt-1 block text-[10px] text-amber-400">
+                    <span className="mt-1 block text-[10px] text-warning">
                       AZ belongs to a different region than {region}.
                     </span>
                   )}
@@ -418,12 +418,12 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
               const numericValue = Number(value ?? field.min ?? 0);
               return (
                 <label key={field.key} className="block">
-                  <span className="mb-1 flex items-center justify-between text-[10px] text-slate-500">
+                  <span className="mb-1 flex items-center justify-between text-[10px] text-ink-5">
                     <span>{field.label}</span>
-                    <span className="font-mono text-slate-300">{numericValue} MB/s</span>
+                    <span className="font-mono text-ink-3">{numericValue} MB/s</span>
                   </span>
                   <input
-                    className="w-full accent-sky-500"
+                    className="w-full accent-accent"
                     type="range"
                     min={field.min}
                     max={field.max}
@@ -431,7 +431,7 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
                     value={numericValue}
                     onChange={(event) => updateField(field.key, Number(event.target.value))}
                   />
-                  <div className="mt-0.5 flex justify-between text-[9px] text-slate-600">
+                  <div className="mt-0.5 flex justify-between text-[9px] text-ink-6">
                     <span>{field.min} (included)</span>
                     <span>{field.max}</span>
                   </div>
@@ -442,7 +442,7 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
             return (
               <div key={field.key}>
                 <label className="block">
-                  <span className="mb-1 block text-[10px] text-slate-500">{field.label}</span>
+                  <span className="mb-1 block text-[10px] text-ink-5">{field.label}</span>
                   <input
                     className={fieldClass}
                     type={field.type === 'number' ? 'number' : 'text'}
@@ -457,11 +457,11 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
                 </label>
                 {isSubnet && field.key === 'cidr' && subnetValidation && (
                   <div className="mt-1 text-[10px]">
-                    <span className={subnetValidation.errors.length ? 'text-slate-400' : 'text-emerald-300/80'}>
+                    <span className={subnetValidation.errors.length ? 'text-ink-4' : 'text-success-ink/80'}>
                       {subnetValidation.usable}
                     </span>
                     {subnetValidation.errors.map((error) => (
-                      <span key={error} className="mt-0.5 block text-red-400">
+                      <span key={error} className="mt-0.5 block text-danger">
                         ⚠ {error}
                       </span>
                     ))}
@@ -474,19 +474,19 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
       </div>
 
       <div>
-        <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+        <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wide text-ink-4">
           AWS Billing Breakdown ({region})
         </div>
-        <div className="space-y-1.5 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3 text-[11px]">
+        <div className="space-y-1.5 rounded-lg border border-success/20 bg-success/5 p-3 text-[11px]">
           {estimate.lineItems.map((item, index) => (
-            <div key={index} className="flex items-start justify-between gap-3 text-slate-400">
+            <div key={index} className="flex items-start justify-between gap-3 text-ink-4">
               <span className="min-w-0 leading-snug" title={item.label}>
                 {item.label}
               </span>
-              <span className="shrink-0 font-mono text-emerald-300">${item.amount.toFixed(2)}</span>
+              <span className="shrink-0 font-mono text-success-ink">${item.amount.toFixed(2)}</span>
             </div>
           ))}
-          <div className="flex justify-between border-t border-emerald-500/20 pt-2 font-semibold text-emerald-300">
+          <div className="flex justify-between border-t border-success/20 pt-2 font-semibold text-success-ink">
             <span>Monthly total</span>
             <span className="font-mono">${estimate.monthly.toFixed(2)}</span>
           </div>

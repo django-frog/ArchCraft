@@ -15,9 +15,9 @@ const SEVERITY_ICON: Record<LintSeverity, LucideIcon> = {
 };
 
 const SEVERITY_STYLE: Record<LintSeverity, string> = {
-  critical: 'border-red-500/40 bg-red-500/5 text-red-400',
-  warning: 'border-amber-500/40 bg-amber-500/5 text-amber-400',
-  info: 'border-sky-500/40 bg-sky-500/5 text-sky-400',
+  critical: 'border-danger/40 bg-danger/5 text-danger',
+  warning: 'border-warning/40 bg-warning/5 text-warning',
+  info: 'border-accent/40 bg-accent/5 text-accent',
 };
 
 interface NodeAdvisorSectionProps {
@@ -27,11 +27,11 @@ interface NodeAdvisorSectionProps {
 export default function NodeAdvisorSection({ findings }: NodeAdvisorSectionProps) {
   return (
     <div>
-      <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+      <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wide text-ink-4">
         <ShieldCheck size={12} /> Well-Architected Advisor
       </div>
       {findings.length === 0 ? (
-        <div className="flex items-center gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-[11px] text-emerald-300">
+        <div className="flex items-center gap-2 rounded-lg border border-success/20 bg-success/5 px-3 py-2 text-[11px] text-success-ink">
           <CircleCheck size={13} /> No issues detected for this resource
         </div>
       ) : (
@@ -47,9 +47,9 @@ export default function NodeAdvisorSection({ findings }: NodeAdvisorSectionProps
                       [{finding.ruleId}] · {finding.pillar}
                     </div>
                     <div className="mt-0.5 text-[11px] font-semibold">{finding.title}</div>
-                    <p className="mt-1 text-[10px] leading-relaxed text-slate-400">{finding.description}</p>
-                    <div className="mt-2 rounded border border-white/10 bg-black/20 px-2 py-1 text-[10px] leading-relaxed text-slate-300">
-                      <span className="font-semibold text-emerald-300">Fix:</span> {finding.remediation}
+                    <p className="mt-1 text-[10px] leading-relaxed text-ink-4">{finding.description}</p>
+                    <div className="mt-2 rounded border border-line-strong/50 bg-inset px-2 py-1 text-[10px] leading-relaxed text-ink-3">
+                      <span className="font-semibold text-success-ink">Fix:</span> {finding.remediation}
                     </div>
                   </div>
                 </div>

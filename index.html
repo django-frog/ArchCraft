@@ -5,6 +5,25 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>aws-archcraft</title>
+    <script>
+      // Set the theme before React paints so a saved light mode never flashes dark.
+      (function () {
+        var theme = 'dark';
+        try {
+          var raw = localStorage.getItem('aws-archcraft-ui-preferences-v1');
+          var saved = raw ? JSON.parse(raw).state && JSON.parse(raw).state.theme : null;
+          if (saved === 'light' || saved === 'dark') {
+            theme = saved;
+          } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+            theme = 'light';
+          }
+        } catch (error) {
+          // Ignore corrupt/inaccessible storage and keep the dark fallback.
+        }
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.style.colorScheme = theme;
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

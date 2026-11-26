@@ -29,15 +29,15 @@ const SEVERITY_ICON: Record<LintSeverity, LucideIcon> = {
 };
 
 const SEVERITY_PILL: Record<LintSeverity, string> = {
-  critical: 'border-red-500/40 bg-red-500/10 text-red-400',
-  warning: 'border-amber-500/40 bg-amber-500/10 text-amber-400',
-  info: 'border-sky-500/40 bg-sky-500/10 text-sky-400',
+  critical: 'border-danger/40 bg-danger/10 text-danger',
+  warning: 'border-warning/40 bg-warning/10 text-warning',
+  info: 'border-accent/40 bg-accent/10 text-accent',
 };
 
 const SEVERITY_CARD: Record<LintSeverity, string> = {
-  critical: 'border-red-500/30 bg-red-500/5 hover:border-red-400/60',
-  warning: 'border-amber-500/30 bg-amber-500/5 hover:border-amber-400/60',
-  info: 'border-sky-500/30 bg-sky-500/5 hover:border-sky-400/60',
+  critical: 'border-danger/30 bg-danger/5 hover:border-danger/60',
+  warning: 'border-warning/30 bg-warning/5 hover:border-warning/60',
+  info: 'border-accent/30 bg-accent/5 hover:border-accent/60',
 };
 
 interface AdvisorDrawerProps {
@@ -77,48 +77,48 @@ export default function AdvisorDrawer({ isOpen, onClose, onOpenSecurityGroups }:
     }
   };
 
-  const scoreColor = counts.critical > 0 ? 'text-red-400' : counts.warning > 0 ? 'text-amber-400' : 'text-emerald-400';
+  const scoreColor = counts.critical > 0 ? 'text-danger' : counts.warning > 0 ? 'text-warning' : 'text-success';
 
   return (
     <div className={`fixed inset-0 z-40 ${isOpen ? '' : 'pointer-events-none'}`} aria-hidden={!isOpen}>
       <div
-        className={`absolute inset-0 bg-black/60 backdrop-blur-[1px] transition-opacity duration-300 ${
+        className={`absolute inset-0 bg-overlay-soft backdrop-blur-[1px] transition-opacity duration-300 ${
           isOpen ? 'opacity-100' : 'opacity-0'
         }`}
         onClick={onClose}
       />
 
       <aside
-        className={`absolute right-0 top-0 flex h-full w-[420px] max-w-full flex-col border-l border-slate-800 bg-slate-950 shadow-2xl transition-transform duration-300 ease-out ${
+        className={`absolute right-0 top-0 flex h-full w-[420px] max-w-full flex-col border-l border-line bg-surface shadow-2xl transition-transform duration-300 ease-out ${
           isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
-        <div className="flex items-start justify-between border-b border-slate-800 px-5 py-4">
+        <div className="flex items-start justify-between border-b border-line px-5 py-4">
           <div>
             <div className="flex items-center gap-2">
-              <ShieldAlert size={16} className="text-sky-400" />
-              <h2 className="text-sm font-semibold text-slate-100">Well-Architected Advisor</h2>
+              <ShieldAlert size={16} className="text-accent" />
+              <h2 className="text-sm font-semibold text-ink">Well-Architected Advisor</h2>
             </div>
-            <p className="mt-1 text-[10px] text-slate-500">Live review of the current canvas</p>
+            <p className="mt-1 text-[10px] text-ink-5">Live review of the current canvas</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
+            className="rounded p-1 text-ink-5 hover:bg-surface-3 hover:text-ink-2"
             aria-label="Close advisor"
           >
             <X size={16} />
           </button>
         </div>
 
-        <div className="border-b border-slate-800 px-5 py-4">
+        <div className="border-b border-line px-5 py-4">
           <div className="flex items-center gap-4">
-            <div className={`flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-full border-2 ${scoreColor} border-current bg-slate-900`}>
+            <div className={`flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-full border-2 ${scoreColor} border-current bg-surface-2`}>
               <span className="font-mono text-xl font-bold leading-none">{score}</span>
               <span className="text-[8px] uppercase tracking-wide opacity-70">score</span>
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-4">
                 <Gauge size={12} /> Architecture Health
               </div>
               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -138,10 +138,10 @@ export default function AdvisorDrawer({ isOpen, onClose, onOpenSecurityGroups }:
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
           {findings.length === 0 && (
-            <div className="flex flex-col items-center gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-4 py-10 text-center">
-              <CircleCheck size={24} className="text-emerald-400" />
-              <p className="text-xs font-medium text-emerald-300">All checks passed</p>
-              <p className="text-[10px] text-slate-500">No Well-Architected issues detected.</p>
+            <div className="flex flex-col items-center gap-2 rounded-lg border border-success/20 bg-success/5 px-4 py-10 text-center">
+              <CircleCheck size={24} className="text-success" />
+              <p className="text-xs font-medium text-success-ink">All checks passed</p>
+              <p className="text-[10px] text-ink-5">No Well-Architected issues detected.</p>
             </div>
           )}
 
@@ -151,9 +151,9 @@ export default function AdvisorDrawer({ isOpen, onClose, onOpenSecurityGroups }:
 
             return (
               <section key={pillar}>
-                <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wider text-ink-5">
                   {pillar}
-                  <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] text-slate-400">
+                  <span className="rounded bg-surface-3 px-1.5 py-0.5 text-[9px] text-ink-4">
                     {pillarFindings.length}
                   </span>
                 </div>
@@ -170,13 +170,13 @@ export default function AdvisorDrawer({ isOpen, onClose, onOpenSecurityGroups }:
                         <div className="flex items-start gap-2">
                           <Icon size={14} className={`mt-0.5 shrink-0 ${SEVERITY_PILL[finding.severity].split(' ').at(-1)}`} />
                           <div className="min-w-0 flex-1">
-                            <div className="font-mono text-[9px] font-bold text-slate-500">{finding.ruleId}</div>
-                            <div className="mt-0.5 text-[11px] font-semibold text-slate-100">{finding.title}</div>
-                            <p className="mt-1 text-[10px] leading-relaxed text-slate-400">{finding.description}</p>
-                            <div className="mt-2 rounded border border-white/10 bg-black/20 px-2 py-1 text-[10px] leading-relaxed text-slate-300">
-                              <span className="font-semibold text-emerald-300">Fix:</span> {finding.remediation}
+                            <div className="font-mono text-[9px] font-bold text-ink-5">{finding.ruleId}</div>
+                            <div className="mt-0.5 text-[11px] font-semibold text-ink">{finding.title}</div>
+                            <p className="mt-1 text-[10px] leading-relaxed text-ink-4">{finding.description}</p>
+                            <div className="mt-2 rounded border border-line-strong/50 bg-inset px-2 py-1 text-[10px] leading-relaxed text-ink-3">
+                              <span className="font-semibold text-success-ink">Fix:</span> {finding.remediation}
                             </div>
-                            <div className="mt-2 flex items-center gap-1 text-[9px] text-slate-500">
+                            <div className="mt-2 flex items-center gap-1 text-[9px] text-ink-5">
                               {securityGroups.some((group) => group.id === finding.targetId)
                                 ? 'Edit security group'
                                 : 'Focus resource'}

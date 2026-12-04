@@ -653,6 +653,60 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
     },
   },
 
+  aurora: {
+    type: 'aurora',
+    name: 'Amazon Aurora',
+    shortName: 'Aurora',
+    category: 'Database',
+    color: '#2563eb',
+    supportsSecurityGroups: true,
+    defaultConfig: {
+      engine: 'aurora-mysql',
+      instanceClass: 'db.r6g.large',
+      multiAz: false,
+      readReplicas: 0,
+      storageGb: 100,
+      encryptedAtRest: true,
+    },
+    calculateMonthlyCost: (cfg) => {
+      const instances = 1 + Math.max(0, Math.floor(Number(cfg.readReplicas || 0)));
+      const rate = String(cfg.instanceClass || '') === 'db.t4g.medium' ? 0.073 : String(cfg.instanceClass || '') === 'db.r6g.xlarge' ? 0.52 : 0.26;
+      const storageGb = Math.max(0, Number(cfg.storageGb || 0));
+      return estimate([
+        { label: `${instances}× ${cfg.instanceClass || 'db.r6g.large'} (writer + replicas) × ${HOURS_PER_MONTH} hrs × ${rateLabel(rate)}/hr`, amount: instances * rate * HOURS_PER_MONTH },
+        { label: `${storageGb} GB cluster storage × $0.10/GB-mo`, amount: storageGb * 0.1 },
+      ]);
+    },
+    getSpecSummary: (cfg) =>
+      `${cfg.engine} • ${cfg.instanceClass} • ${cfg.multiAz ? 'Multi-AZ' : 'Single-AZ'} • ${cfg.readReplicas ?? 0} replica(s)`,
+  },
+
+  dms: {
+    type: 'dms',
+    name: 'AWS DMS Replication Instance',
+    shortName: 'DMS',
+    category: 'Database',
+    color: '#0891b2',
+    supportsSecurityGroups: true,
+    defaultConfig: {
+      instanceClass: 'dms.t3.medium',
+      replicationType: 'full-load',
+      cdcEnabled: false,
+      sourceEndpoint: false,
+      targetEndpoint: false,
+      allocatedStorageGb: 50,
+    },
+    calculateMonthlyCost: (cfg) => {
+      const rate = String(cfg.instanceClass || '') === 'dms.r5.large' ? 0.231 : String(cfg.instanceClass || '') === 'dms.c5.large' ? 0.154 : 0.078;
+      const storageGb = Math.max(0, Number(cfg.allocatedStorageGb || 0));
+      return estimate([
+        { label: `${cfg.instanceClass || 'dms.t3.medium'} × ${HOURS_PER_MONTH} hrs × ${rateLabel(rate)}/hr`, amount: rate * HOURS_PER_MONTH },
+        { label: `${storageGb} GB replication storage × $0.115/GB-mo`, amount: storageGb * 0.115 },
+      ]);
+    },
+    getSpecSummary: (cfg) => `${cfg.instanceClass} • ${cfg.replicationType}${cfg.cdcEnabled ? ' + CDC' : ''}`,
+  },
+
   dynamodb: {
     type: 'dynamodb',
     name: 'Amazon DynamoDB',
@@ -701,6 +755,8 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
       engine: 'Valkey / Redis',
       nodeType: 'cache.t4g.micro',
       numNodes: 2,
+      multiAz: false,
+      automaticFailover: false,
     },
     calculateMonthlyCost: (cfg, rates) => {
       const nodeType = String(cfg.nodeType || 'cache.t4g.micro');

@@ -121,6 +121,8 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
     { key: 's3TransferGb', label: 'S3 traffic (GB/mo)', type: 'number', onlyIfSet: true },
     { key: 'ddbTransferGb', label: 'DynamoDB traffic (GB/mo)', type: 'number', onlyIfSet: true },
     { key: 'internetGb', label: 'Internet egress via NAT (GB/mo)', type: 'number', onlyIfSet: true },
+    { key: 'cacheEnabled', label: 'Application uses a cache tier', type: 'checkbox', onlyIfSet: true },
+    { key: 'readWriteRatio', label: 'Read:write ratio', type: 'text', onlyIfSet: true },
   ],
   asg: [
     {
@@ -187,6 +189,24 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
     { key: 'storageType', label: 'Storage Type', type: 'select', options: ['gp3', 'io2'] },
     { key: 'storageGb', label: 'Allocated Storage (GB)', type: 'number' },
     { key: 'backupRetentionGb', label: 'Backup Storage (GB)', type: 'number' },
+    { key: 'readReplicas', label: 'Read replicas', type: 'number', step: 1, min: 0, onlyIfSet: true },
+    { key: 'cpuReadUtilizationPct', label: 'Read CPU utilisation (%)', type: 'number', onlyIfSet: true },
+  ],
+  aurora: [
+    { key: 'engine', label: 'Engine', type: 'select', options: ['aurora-mysql', 'aurora-postgresql'] },
+    { key: 'instanceClass', label: 'Instance Class', type: 'select', options: ['db.t4g.medium', 'db.r6g.large', 'db.r6g.xlarge'] },
+    { key: 'multiAz', label: 'Multi-AZ (replicas in another AZ)', type: 'checkbox' },
+    { key: 'readReplicas', label: 'Read replicas', type: 'number', step: 1, min: 0 },
+    { key: 'encryptedAtRest', label: 'Encrypted at rest (KMS)', type: 'checkbox' },
+    { key: 'storageGb', label: 'Cluster storage (GB)', type: 'number' },
+  ],
+  dms: [
+    { key: 'instanceClass', label: 'Replication Instance Class', type: 'select', options: ['dms.t3.medium', 'dms.c5.large', 'dms.r5.large'] },
+    { key: 'replicationType', label: 'Migration Type', type: 'select', options: ['full-load', 'cdc', 'full-load-and-cdc'] },
+    { key: 'cdcEnabled', label: 'Change Data Capture (CDC) enabled', type: 'checkbox' },
+    { key: 'sourceEndpoint', label: 'Source endpoint defined', type: 'checkbox' },
+    { key: 'targetEndpoint', label: 'Target endpoint defined', type: 'checkbox' },
+    { key: 'allocatedStorageGb', label: 'Replication storage (GB)', type: 'number' },
   ],
   dynamodb: [
     { key: 'capacityMode', label: 'Capacity Mode', type: 'select', options: ['On-Demand', 'Provisioned'] },
@@ -274,6 +294,8 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
       options: ['cache.t4g.micro', 'cache.t4g.medium', 'cache.r6g.large'],
     },
     { key: 'numNodes', label: 'Number of Nodes', type: 'number', step: 1 },
+    { key: 'multiAz', label: 'Multi-AZ', type: 'checkbox' },
+    { key: 'automaticFailover', label: 'Automatic failover', type: 'checkbox' },
   ],
   ebs: [
     { key: 'volumeType', label: 'Volume Type', type: 'select', options: ['gp3', 'io2', 'st1'] },

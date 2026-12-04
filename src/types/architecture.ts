@@ -11,6 +11,8 @@ export type AwsServiceType =
   | 'api'
   | 'worker'
   | 'rds'
+  | 'aurora'
+  | 'dms'
   | 'ebs'
   | 'efs'
   | 's3'

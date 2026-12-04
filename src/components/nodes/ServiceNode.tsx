@@ -53,6 +53,8 @@ const SERVICE_ICONS: Record<AwsServiceType, LucideIcon> = {
   api: Globe,
   worker: Cpu,
   rds: Database,
+  aurora: Database,
+  dms: Waypoints,
   ebs: HardDrive,
   s3: Cloud,
   sns: RadioTower,

@@ -2,6 +2,7 @@ import type { AppEdge, AppNode } from '../store/useArchStore';
 import type { AwsPricesFile, SecurityGroup } from '../types/architecture';
 import { evaluateChallenge01, summarizeResilience } from '../utils/challenge01Evaluator';
 import { evaluateChallenge04 } from '../utils/challenge04Evaluator';
+import { evaluateChallenge06 } from '../utils/challenge06Evaluator';
 import { evaluateChallenge05, summarizeSecurityPosture } from '../utils/challenge05Evaluator';
 import { formatUsd, priceOfOneNatGateway } from '../utils/challengeCost';
 import { analyzeNatTraffic } from '../utils/natTraffic';
@@ -30,6 +31,13 @@ import {
   CHALLENGE_05_SYMPTOMS,
   createChallenge05Scenario,
 } from './challenge05';
+import {
+  CHALLENGE_06_GOALS,
+  CHALLENGE_06_HINTS,
+  CHALLENGE_06_METADATA,
+  CHALLENGE_06_SYMPTOMS,
+  createChallenge06Scenario,
+} from './challenge06';
 import { CHALLENGE_SAA_02, type ChallengeEvaluation } from './challenges';
 import {
   CHALLENGE_03_HINTS,
@@ -303,7 +311,59 @@ const challenge05: ChallengeEntry = {
   },
 };
 
-export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04, challenge05];
+const challenge06: ChallengeEntry = {
+  ...CHALLENGE_06_METADATA,
+  symptoms: [...CHALLENGE_06_SYMPTOMS],
+  goals: [...CHALLENGE_06_GOALS],
+  hints: [...CHALLENGE_06_HINTS],
+  createScenario: createChallenge06Scenario,
+  evaluate: ({ nodes, edges }) => evaluateChallenge06(nodes, edges),
+  debrief: [
+    { heading: 'Caching and read replicas offload reads', body: 'ElastiCache serves repeated hot-key reads and session state from memory in sub-millisecond time, so most of the 85% read share never reaches the database. Aurora replicas (up to 15, sharing one storage volume) scale the remaining reads and double as failover targets. All writes still go to the single writer, so write consistency is preserved.' },
+    { heading: 'DMS Full Load + CDC minimises downtime', body: 'Full Load bulk-copies existing rows while the source stays online; CDC reads the source binary log and replays changes on the target until the lag is near zero. Cutover is then a short write pause, a final catch-up and a connection-string switch, minutes instead of the hours an offline snapshot-and-restore needs.' },
+    { heading: 'Trade-offs to remember', body: 'Cached data can be stale until the TTL expires or you invalidate it. Read replicas are asynchronous, so reads can lag the writer (eventual consistency); read-your-writes paths should hit the writer. Size the DMS instance for the full-load burst (CPU, memory, storage) and downsize for steady-state CDC; a bigger database instance never fixes a cacheable read workload.' },
+  ],
+  solvedReview: {
+    title: 'Challenge Solved — Read Scaling & Zero-Downtime Cutover',
+    subtitle: 'CatalogPulse now serves hot reads from cache, scales reads on Aurora and migrates with Full Load + CDC.',
+    debriefHeading: 'SAA-C03 performance & migration debrief',
+    columns: { before: 'Before', after: 'After' },
+    metricsTitle: 'Read path & migration',
+    comparison: [
+      { topic: 'Read path', before: 'Every read and session lookup hits one MySQL instance at 92% CPU.', after: 'Redis absorbs hot reads; Aurora replicas serve the rest.' },
+      { topic: 'Availability', before: 'Single instance, no replicas, no failover.', after: 'Multi-AZ cache and Aurora with replicas and automatic failover.' },
+      { topic: 'Migration', before: 'Offline dump-and-load with hours of write downtime.', after: 'DMS Full Load + CDC keeps the target in sync until a short cutover.' },
+      { topic: 'Scaling', before: 'Only bigger hardware (vertical).', after: 'Caching and read replicas scale horizontally.' },
+    ],
+    examTraps: [
+      { heading: 'Bigger instance vs cache', body: 'A larger DB instance is vertical scaling and still hits the same bottleneck. Repeated reads are the textbook case for ElastiCache; read replicas are the answer for the reads that cannot be cached.' },
+      { heading: 'Redis vs Memcached', body: 'Redis/Valkey supports replication, Multi-AZ failover, persistence and rich data types, so it fits sessions. Memcached is multi-threaded and simple but has no replication or failover.' },
+      { heading: 'Multi-AZ vs read replicas', body: 'Multi-AZ is for availability (synchronous standby); read replicas are for read scaling (asynchronous). Aurora replicas do both.' },
+      { heading: 'Full load alone is not enough', body: 'For minimal downtime choose DMS "full load and CDC" (use the Schema Conversion Tool first for heterogeneous engines). Full load only misses changes made during the copy.' },
+    ],
+    metrics: ({ before, after }) => {
+      const has = (g: { nodes: AppNode[] }, t: string) => g.nodes.some((n) => n.data.serviceType === t);
+      const api = (g: { nodes: AppNode[] }) => g.nodes.find((n) => n.id === 'api-fleet')?.data.config.cacheEnabled === true;
+      const replicas = (g: { nodes: AppNode[] }) =>
+        g.nodes.filter((n) => n.data.serviceType === 'aurora' || (n.data.serviceType === 'rds' && n.id !== 'legacy-self-managed-db'))
+          .reduce((s, n) => s + Number(n.data.config.readReplicas || 0), 0);
+      const yn = (v: boolean) => (v ? 'Yes' : 'No');
+      return {
+        rows: [
+          ['Cache tier in front of DB', yn(api(before) && has(before, 'elasticache')), yn(api(after) && has(after, 'elasticache'))],
+          ['Read replicas on target', String(replicas(before)), String(replicas(after))],
+          ['DMS replication instance', yn(has(before, 'dms')), yn(has(after, 'dms'))],
+          ['Continuous replication (CDC)', yn(before.nodes.some((n) => n.data.config.cdcEnabled === true)), yn(after.nodes.some((n) => n.data.config.cdcEnabled === true))],
+        ],
+        notes: [],
+      };
+    },
+    costNarrative: (b, a) =>
+      `The modernised stack costs ${a >= b ? '+' : '−'}${formatUsd(Math.abs(a - b))}/mo. The DMS instance is temporary: delete it after cutover to drop that line.`,
+  },
+};
+
+export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04, challenge05, challenge06];
 
 export const getChallenge = (id: string | null | undefined): ChallengeEntry | undefined =>
   CHALLENGES.find((challenge) => challenge.id === id);

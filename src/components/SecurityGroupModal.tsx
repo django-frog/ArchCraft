@@ -8,6 +8,10 @@ const inputClass =
 
 function RuleForm({ sgId }: { sgId: string }) {
   const addSecurityRule = useArchStore((s) => s.addSecurityRule);
+  const securityGroups = useArchStore((s) => s.securityGroups);
+  const referenceable = securityGroups.filter((sg) => sg.id !== sgId);
+  const [sourceKind, setSourceKind] = useState<'cidr' | 'sg'>('cidr');
+  const [sourceSgId, setSourceSgId] = useState('');
   const [direction, setDirection] = useState<SecurityRule['direction']>('inbound');
   const [protocol, setProtocol] = useState<SecurityRule['protocol']>('TCP');
   const [portRange, setPortRange] = useState('443');
@@ -15,8 +19,22 @@ function RuleForm({ sgId }: { sgId: string }) {
   const [description, setDescription] = useState('');
 
   const submit = () => {
-    if (!portRange.trim() || !sourceOrDest.trim()) return;
-    addSecurityRule(sgId, { direction, protocol, portRange, sourceOrDest, description });
+    if (!portRange.trim()) return;
+    if (sourceKind === 'sg') {
+      const referenced = referenceable.find((sg) => sg.id === sourceSgId) ?? referenceable[0];
+      if (!referenced) return;
+      addSecurityRule(sgId, {
+        direction,
+        protocol,
+        portRange,
+        sourceOrDest: referenced.name,
+        sourceSecurityGroupId: referenced.id,
+        description,
+      });
+    } else {
+      if (!sourceOrDest.trim()) return;
+      addSecurityRule(sgId, { direction, protocol, portRange, sourceOrDest, description });
+    }
     setDescription('');
   };
 
@@ -33,7 +51,34 @@ function RuleForm({ sgId }: { sgId: string }) {
         <option value="ALL">ALL</option>
       </select>
       <input className={inputClass} value={portRange} placeholder="Ports" onChange={(e) => setPortRange(e.target.value)} />
-      <input className={inputClass} value={sourceOrDest} placeholder="Source / Target" onChange={(e) => setSourceOrDest(e.target.value)} />
+      <div className="flex min-w-0 gap-1">
+        <select
+          className={`${inputClass} w-16 shrink-0`}
+          value={sourceKind}
+          aria-label="Source type"
+          onChange={(e) => setSourceKind(e.target.value as 'cidr' | 'sg')}
+        >
+          <option value="cidr">CIDR</option>
+          <option value="sg">SG</option>
+        </select>
+        {sourceKind === 'cidr' ? (
+          <input className={`${inputClass} min-w-0`} value={sourceOrDest} placeholder="Source / Target" onChange={(e) => setSourceOrDest(e.target.value)} />
+        ) : (
+          <select
+            className={`${inputClass} min-w-0`}
+            value={sourceSgId || referenceable[0]?.id || ''}
+            aria-label="Referenced security group"
+            onChange={(e) => setSourceSgId(e.target.value)}
+          >
+            {referenceable.map((sg) => (
+              <option key={sg.id} value={sg.id}>
+                {sg.name}
+              </option>
+            ))}
+            {referenceable.length === 0 && <option value="">No other groups</option>}
+          </select>
+        )}
+      </div>
       <div className="flex gap-1 sm:col-span-1">
         <input
           className={`${inputClass} min-w-0`}
@@ -183,7 +228,17 @@ export default function SecurityGroupModal({ onClose }: { onClose: () => void })
                           </td>
                           <td className="py-1 pr-2">{rule.protocol}</td>
                           <td className="py-1 pr-2 font-mono">{rule.portRange}</td>
-                          <td className="py-1 pr-2 font-mono">{rule.sourceOrDest}</td>
+                          <td className="py-1 pr-2 font-mono">
+                            {rule.sourceSecurityGroupId ? (
+                              <span title={rule.sourceSecurityGroupId}>
+                                <span className="mr-1 rounded bg-accent/15 px-1 text-[9px] text-accent">SG</span>
+                                {securityGroups.find((g) => g.id === rule.sourceSecurityGroupId)?.name ??
+                                  `${rule.sourceOrDest} (deleted)`}
+                              </span>
+                            ) : (
+                              rule.sourceOrDest
+                            )}
+                          </td>
                           <td className="py-1 pr-2 text-ink-5">{rule.description || '—'}</td>
                           <td className="py-1 text-right">
                             <button

@@ -11,6 +11,7 @@ import {
   Share2,
   ShieldCheck,
   Sun,
+  Trophy,
   Upload,
   Waypoints,
 } from 'lucide-react';
@@ -26,6 +27,7 @@ interface TopToolbarProps {
   onOpenSecurityGroups: () => void;
   onOpenExport: () => void;
   onOpenAdvisor: () => void;
+  onOpenChallenge: () => void;
   onToggleFocus: () => void;
 }
 
@@ -38,6 +40,7 @@ function ToolbarActions({
   onOpenSecurityGroups,
   onOpenExport,
   onOpenAdvisor,
+  onOpenChallenge,
   onToggleFocus,
   onOpenImport,
   onOpenShare,
@@ -60,6 +63,15 @@ function ToolbarActions({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={onOpenChallenge}
+        className="flex items-center gap-1.5 rounded-lg border border-warning/40 bg-warning/10 px-3 py-1.5 text-xs font-semibold text-warning-ink transition-colors hover:border-warning/70 hover:bg-warning/15"
+        title="Open the SAA-C03 design challenges"
+      >
+        <Trophy size={14} /> SAA Challenge
+      </button>
+
       <button
         type="button"
         onClick={onOpenAdvisor}

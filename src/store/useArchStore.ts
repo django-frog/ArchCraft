@@ -22,6 +22,7 @@ import type {
 import { AWS_CATALOG, getAvailabilityZones } from '../data/awsCatalog';
 import { getRegionRates, loadAwsPrices } from '../data/pricingData';
 import { DEFAULT_SGS, THREE_TIER_TEMPLATE, SERVERLESS_EVENT_TEMPLATE } from '../data/starterTemplates';
+import type { ChallengeScenarioGraph } from '../data/challenge01';
 import type { ArchCraftProjectFile } from '../utils/projectSerializer';
 import {
   createSnapshot,
@@ -33,9 +34,32 @@ import {
 export type AppNode = Node<AwsNodeData>;
 export type AppEdge = Edge<AwsEdgeData>;
 
-/** Realistic protocol/port defaults inferred from the service being connected to. */
-export function getDefaultEdgeData(targetNode?: AppNode): AwsEdgeData {
+/** Realistic protocol/port defaults inferred from the two services being connected. */
+export function getDefaultEdgeData(targetNode?: AppNode, sourceNode?: AppNode): AwsEdgeData {
   const config = targetNode?.data.config ?? {};
+  const sourceType = sourceNode?.data.serviceType;
+  const targetType = targetNode?.data.serviceType;
+
+  // Event-driven relationships get purpose-built labels so the challenge
+  // evaluator and the exported diagram can tell them apart at a glance.
+  if (sourceType === 'sqs' && targetType === 'sqs') {
+    return { protocol: 'SQS', port: '—', label: 'Redrive policy', relationship: 'redrive' };
+  }
+  if (sourceType === 'worker' && targetType === 'sqs') {
+    return { protocol: 'SQS', port: '443', label: 'Delete / visibility', relationship: 'consume' };
+  }
+  if (sourceType === 'sqs' && targetType === 'worker') {
+    return { protocol: 'SQS', port: '443', label: 'Poll messages', relationship: 'consume' };
+  }
+  if (sourceType === 'sns' && targetType === 'sqs') {
+    return { protocol: 'HTTPS', port: '443', label: 'SNS subscription', relationship: 'subscribe' };
+  }
+  if (sourceType === 'api' && targetType === 'sns') {
+    return { protocol: 'HTTPS', port: '443', label: 'Publish event', relationship: 'publish' };
+  }
+  if (sourceType === 'api' && targetType === 'worker') {
+    return { protocol: 'HTTPS', port: '443', label: 'Synchronous call', relationship: 'invoke' };
+  }
 
   let protocol = 'TCP';
   let port = '443';
@@ -63,9 +87,11 @@ export function getDefaultEdgeData(targetNode?: AppNode): AwsEdgeData {
     case 'cloudfront':
     case 'igw':
     case 's3':
+    case 'sns':
     case 'sqs':
     case 'dynamodb':
     case 'lambda':
+    case 'api':
       protocol = 'HTTPS';
       port = '443';
       break;
@@ -128,6 +154,8 @@ interface ArchState {
   deleteSecurityGroup: (sgId: string) => void;
 
   loadTemplate: (templateKey: 'three-tier' | 'serverless-event' | 'blank') => void;
+  /** Replaces the whole canvas with a challenge's starting graph (fresh copies only). */
+  loadScenario: (scenario: ChallengeScenarioGraph) => void;
   importProject: (project: ArchCraftProjectFile) => void;
   getTotalMonthlyCost: () => number;
 }
@@ -184,12 +212,13 @@ export const useArchStore = create<ArchState>()(
       onEdgesChange: (changes) => set({ edges: changes.applyTo(get().edges) }),
       onConnect: (connection: Connection) => {
         const targetNode = get().nodes.find((node) => node.id === connection.target);
+        const sourceNode = get().nodes.find((node) => node.id === connection.source);
         set({
           edges: addEdge(
             {
               ...connection,
               type: 'smoothstep',
-              data: getDefaultEdgeData(targetNode),
+              data: getDefaultEdgeData(targetNode, sourceNode),
             },
             get().edges
           ),
@@ -417,6 +446,26 @@ export const useArchStore = create<ArchState>()(
             selectedEdgeId: null,
           });
         }
+      },
+
+      loadScenario: (scenario) => {
+        const fresh = structuredClone(scenario);
+        set({
+          projectName: fresh.projectName,
+          region: fresh.region ?? get().region,
+          nodes: fresh.nodes,
+          edges: fresh.edges,
+          securityGroups: fresh.securityGroups,
+          viewport: undefined,
+          selectedNodeId: null,
+          selectedEdgeId: null,
+        });
+
+        const reactFlowInstance = get().reactFlowInstance;
+        if (!reactFlowInstance) return;
+        requestAnimationFrame(() => {
+          void reactFlowInstance.fitView({ duration: 500, padding: 0.18 });
+        });
       },
 
       importProject: (project) => {

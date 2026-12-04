@@ -82,6 +82,7 @@ export function serializeProject(params: {
       protocol: e.data?.protocol || 'TCP',
       port: e.data?.port || '443',
       label: e.data?.label || `${e.data?.protocol || 'TCP'} :${e.data?.port || '443'}`,
+      ...(e.data?.relationship ? { relationship: e.data.relationship } : {}),
     },
   }));
 

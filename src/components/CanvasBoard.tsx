@@ -102,6 +102,7 @@ function isDescendantOf(candidate: AppNode, ancestorId: string, nodes: AppNode[]
 function getAllowedParentTypes(serviceType: AwsServiceType): AwsServiceType[] {
   if (serviceType === 'vpc') return []; // VPCs are always top-level
   if (serviceType === 'subnet') return ['vpc']; // Subnets belong to a VPC
+  if (serviceType === 'vpc-peering') return []; // Peering is a cross-VPC relationship, top-level
   return ['subnet', 'vpc']; // Resources prefer a Subnet, but may sit directly in a VPC
 }
 

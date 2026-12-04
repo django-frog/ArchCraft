@@ -122,6 +122,8 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
       scheme: 'internet-facing',
       lcuEstimate: 2,
       dataProcessedGb: 100,
+      /** Extra subnet node IDs the load balancer has nodes in, in addition to the subnet it sits in. */
+      subnetIds: [],
     },
     calculateMonthlyCost: (cfg, rates) => {
       const scheme = String(cfg.scheme || 'internet-facing');
@@ -230,6 +232,7 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
       os: 'Linux',
       rootVolumeGb: 30,
       internetEgressGb: 0,
+      publicIp: false,
     },
     calculateMonthlyCost: (cfg, rates) => {
       const instanceType = String(cfg.instanceType || 't3.medium');
@@ -267,6 +270,143 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
       const purchase = String(cfg.purchasingOption || 'On-Demand').startsWith('1-Yr') ? '1yr SP' : 'On-Demand';
       return `${cfg.count || 1}x ${cfg.instanceType} ${arch} (${purchase}) • ${cfg.rootVolumeGb ?? 30}GB root`;
     },
+  },
+
+  'nat-gateway': {
+    type: 'nat-gateway',
+    name: 'NAT Gateway',
+    shortName: 'NAT',
+    category: 'Networking',
+    color: '#d946ef',
+    defaultConfig: {
+      dataProcessedGb: 100,
+    },
+    calculateMonthlyCost: (cfg, rates) => {
+      const gb = Math.max(0, Number(cfg.dataProcessedGb || 0));
+      const hourly = fallbackRate(rates.vpc?.natGatewayHourly, BUILTIN_REGION_RATES.vpc.natGatewayHourly);
+      const perGb = fallbackRate(rates.vpc?.natGatewayDataGb, BUILTIN_REGION_RATES.vpc.natGatewayDataGb);
+      return estimate([
+        { label: `NAT Gateway (${HOURS_PER_MONTH} hrs × ${rateLabel(hourly)}/hr)`, amount: HOURS_PER_MONTH * hourly },
+        { label: `NAT data processed (${gb} GB × ${rateLabel(perGb)}/GB)`, amount: gb * perGb },
+      ]);
+    },
+    getSpecSummary: (cfg) => `Zonal egress • ${cfg.dataProcessedGb ?? 0} GB/mo processed`,
+  },
+
+  asg: {
+    type: 'asg',
+    name: 'EC2 Auto Scaling Group',
+    shortName: 'ASG',
+    category: 'Compute',
+    color: '#ea580c',
+    supportsSecurityGroups: true,
+    defaultConfig: {
+      instanceType: 't3.medium',
+      architecture: 'x86_64',
+      minCapacity: 2,
+      desiredCapacity: 2,
+      maxCapacity: 4,
+      rootVolumeGb: 30,
+      /** Extra subnet node IDs the group spans, in addition to the subnet it sits in. */
+      subnetIds: [],
+    },
+    calculateMonthlyCost: (cfg, rates) => {
+      const instanceType = String(cfg.instanceType || 't3.medium');
+      const desired = Math.max(0, Number(cfg.desiredCapacity ?? cfg.minCapacity ?? 2));
+      const rootVolumeGb = Math.max(0, Number(cfg.rootVolumeGb ?? 30));
+      const rate = fallbackRate(
+        rates.ec2?.[instanceType],
+        BUILTIN_REGION_RATES.ec2[instanceType] ?? BUILTIN_REGION_RATES.ec2['t3.medium']
+      );
+      const ebsRate = fallbackRate(rates.ebs?.gp3Gb, BUILTIN_REGION_RATES.ebs.gp3Gb);
+      return estimate([
+        {
+          label: `${desired}× ${instanceType} (desired capacity) × ${HOURS_PER_MONTH} hrs × ${rateLabel(rate)}/hr`,
+          amount: desired * HOURS_PER_MONTH * rate,
+        },
+        {
+          label: `Root EBS gp3 (${desired} × ${rootVolumeGb} GB × ${rateLabel(ebsRate)}/GB-mo)`,
+          amount: desired * rootVolumeGb * ebsRate,
+        },
+      ]);
+    },
+    getSpecSummary: (cfg) =>
+      `${cfg.minCapacity ?? 0}/${cfg.desiredCapacity ?? 0}/${cfg.maxCapacity ?? 0} min/desired/max • ${cfg.instanceType}`,
+  },
+
+  efs: {
+    type: 'efs',
+    name: 'Amazon EFS',
+    shortName: 'EFS',
+    category: 'Storage',
+    color: '#16a34a',
+    supportsSecurityGroups: true,
+    defaultConfig: {
+      storageGb: 50,
+      /** Subnet node IDs that host a mount target. */
+      subnetIds: [],
+    },
+    calculateMonthlyCost: (cfg, rates) => {
+      const gb = Math.max(0, Number(cfg.storageGb || 0));
+      const rate = fallbackRate(rates.efs?.standardGb, BUILTIN_REGION_RATES.efs.standardGb);
+      return estimate([{ label: `EFS Standard (${gb} GB × ${rateLabel(rate)}/GB-mo)`, amount: gb * rate }]);
+    },
+    getSpecSummary: (cfg) =>
+      `Standard • ${cfg.storageGb ?? 0} GB • ${Array.isArray(cfg.subnetIds) ? cfg.subnetIds.length : 0} extra mount target(s)`,
+  },
+
+  api: {
+    type: 'api',
+    name: 'API / Ingestion Service',
+    shortName: 'API',
+    category: 'Integration & Edge',
+    color: '#0ea5e9',
+    defaultConfig: {
+      avgLatencyMs: 250,
+      requestsMillions: 5,
+      synchronous: true,
+    },
+    calculateMonthlyCost: (cfg) => {
+      const requests = Math.max(0, Number(cfg.requestsMillions || 0));
+      return estimate([
+        {
+          label: `API requests (${requests.toFixed(2)}M × $1.00/1M)`,
+          amount: requests * 1,
+        },
+      ]);
+    },
+    getSpecSummary: (cfg) =>
+      `${cfg.synchronous === true ? 'Synchronous' : 'Asynchronous'} • ${cfg.avgLatencyMs ?? 0}ms avg • ${cfg.requestsMillions ?? 0}M req/mo`,
+  },
+
+  worker: {
+    type: 'worker',
+    name: 'Compute Worker',
+    shortName: 'Worker',
+    category: 'Compute',
+    color: '#f59e0b',
+    defaultConfig: {
+      instanceType: 't3.medium',
+      count: 2,
+      avgProcessingSec: 12,
+      synchronous: true,
+    },
+    calculateMonthlyCost: (cfg, rates) => {
+      const instanceType = String(cfg.instanceType || 't3.medium');
+      const count = Math.max(0, Number(cfg.count || 1));
+      const rate = fallbackRate(
+        rates.ec2?.[instanceType],
+        BUILTIN_REGION_RATES.ec2[instanceType] ?? BUILTIN_REGION_RATES.ec2['t3.medium']
+      );
+      return estimate([
+        {
+          label: `${count}× ${instanceType} worker × ${HOURS_PER_MONTH} hrs × ${rateLabel(rate)}/hr`,
+          amount: count * HOURS_PER_MONTH * rate,
+        },
+      ]);
+    },
+    getSpecSummary: (cfg) =>
+      `${cfg.avgProcessingSec ?? 0}s processing • ${cfg.synchronous === true ? 'sync' : 'async'} • ${cfg.count ?? 1}× ${cfg.instanceType ?? 't3.medium'}`,
   },
 
   lambda: {
@@ -339,6 +479,9 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
       storageType: 'gp3',
       storageGb: 100,
       backupRetentionGb: 100,
+      publiclyAccessible: false,
+      /** Extra subnet node IDs in the DB subnet group, in addition to the subnet it sits in. */
+      subnetIds: [],
     },
     calculateMonthlyCost: (cfg, rates) => {
       const engine = String(cfg.engine || 'PostgreSQL').toLowerCase();
@@ -559,6 +702,28 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
       `${cfg.storageClass} • ${cfg.storageGb || 0} GB • ${cfg.getRequestsThousands || 0}K GET`,
   },
 
+  sns: {
+    type: 'sns',
+    name: 'Amazon SNS Topic',
+    shortName: 'SNS',
+    category: 'Integration & Edge',
+    color: '#ef4444',
+    defaultConfig: {
+      topicType: 'Standard',
+      publishesMillions: 5,
+    },
+    calculateMonthlyCost: (cfg) => {
+      const billable = Math.max(0, Number(cfg.publishesMillions || 0) - 1);
+      return estimate([
+        {
+          label: `SNS publishes (${billable.toFixed(2)}M after 1M free tier × $0.50/1M)`,
+          amount: billable * 0.5,
+        },
+      ]);
+    },
+    getSpecSummary: (cfg) => `${cfg.topicType || 'Standard'} topic • ${cfg.publishesMillions ?? 0}M publishes/mo`,
+  },
+
   sqs: {
     type: 'sqs',
     name: 'Amazon SQS',
@@ -567,7 +732,11 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
     color: '#ec4899',
     defaultConfig: {
       queueType: 'Standard',
+      queueRole: 'Primary',
       requestsMillions: 10,
+      visibilityTimeoutSec: 30,
+      maxReceiveCount: 3,
+      dlqId: '',
     },
     calculateMonthlyCost: (cfg) => {
       const billable = Math.max(0, Number(cfg.requestsMillions || 0) - 1);
@@ -579,6 +748,106 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
         },
       ]);
     },
-    getSpecSummary: (cfg) => `${cfg.queueType} Queue • ${cfg.requestsMillions}M req/mo`,
+    getSpecSummary: (cfg) => {
+      const role = cfg.queueRole === 'Dead-Letter Queue' ? 'DLQ' : 'Queue';
+      const visibility = Number.isFinite(Number(cfg.visibilityTimeoutSec))
+        ? Number(cfg.visibilityTimeoutSec)
+        : 30;
+      const maxReceive = Number.isFinite(Number(cfg.maxReceiveCount)) ? Number(cfg.maxReceiveCount) : 3;
+      return `${cfg.queueType || 'Standard'} ${role} • ${visibility}s visibility • maxReceive ${maxReceive}`;
+    },
+  },
+
+  'route53-resolver-endpoint': {
+    type: 'route53-resolver-endpoint',
+    name: 'Route 53 Resolver Endpoint',
+    shortName: 'R53R',
+    category: 'Networking',
+    color: '#22c55e',
+    supportsSecurityGroups: true,
+    defaultConfig: {
+      direction: 'inbound',
+      vpcId: '',
+      subnetIds: [],
+      azs: [],
+      allowedSourceCidr: '192.168.10.0/24',
+      forwardingRules: [],
+    },
+    calculateMonthlyCost: (cfg) => {
+      const azCount = Math.max(2, Array.isArray(cfg.azs) ? cfg.azs.length : (Array.isArray(cfg.subnetIds) ? cfg.subnetIds.length : 2));
+      // ~$0.125/hr per ENI (2 AZs => 2 ENIs) + $0.40/million queries (ignored here)
+      const hourlyPerEni = 0.125;
+      const eniCost = azCount * hourlyPerEni * HOURS_PER_MONTH;
+      return estimate([
+        { label: `Resolver endpoint ENIs (${azCount} AZ × ${HOURS_PER_MONTH} hrs × ${rateLabel(hourlyPerEni)}/hr)`, amount: eniCost },
+        { label: 'DNS queries (estimate, first 1B/mo at $0.40/M)', amount: 0 },
+      ]);
+    },
+    getSpecSummary: (cfg) => {
+      const dir = String(cfg.direction || 'inbound');
+      const azs = Array.isArray(cfg.azs) ? cfg.azs : [];
+      const subs = Array.isArray(cfg.subnetIds) ? cfg.subnetIds : [];
+      const placement = azs.length ? azs.join(', ') : subs.length ? subs.join(', ') : 'no AZ placement';
+      return `${dir} • ${placement}`;
+    },
+  },
+
+  nacl: {
+    type: 'nacl',
+    name: 'Network ACL',
+    shortName: 'NACL',
+    category: 'Networking',
+    color: '#ef4444',
+    defaultConfig: {
+      attachedSubnetId: '',
+      rules: [
+        { id: 'nacl-1', direction: 'inbound', protocol: 'TCP/UDP', portRange: '53', cidr: '192.168.10.0/24', action: 'ALLOW', description: 'DNS from on-prem' },
+        { id: 'nacl-2', direction: 'outbound', protocol: 'TCP/UDP', portRange: '53', cidr: '192.168.10.0/24', action: 'ALLOW', description: 'DNS to on-prem' },
+        { id: 'nacl-3', direction: 'inbound', protocol: 'ALL', portRange: 'ALL', cidr: '0.0.0.0/0', action: 'DENY', description: 'Deny other inbound' },
+        { id: 'nacl-4', direction: 'outbound', protocol: 'ALL', portRange: 'ALL', cidr: '0.0.0.0/0', action: 'DENY', description: 'Deny other outbound' },
+      ],
+    },
+    calculateMonthlyCost: () => estimate([{ label: 'Network ACL (no AWS charge)', amount: 0 }]),
+    getSpecSummary: (cfg) => {
+      const rules = Array.isArray(cfg.rules) ? cfg.rules.length : 0;
+      return `${rules} rules • attached: ${cfg.attachedSubnetId || 'none'}`;
+    },
+  },
+
+  'onprem-host': {
+    type: 'onprem-host',
+    name: 'On-Prem DNS/App Host',
+    shortName: 'Host',
+    category: 'Compute',
+    color: '#64748b',
+    supportsSecurityGroups: false,
+    defaultConfig: {
+      privateIp: '192.168.10.50',
+      services: ['dns-forwarder', 'corp-app'],
+      forwardsDnsFor: 'aws.corpgrid.internal',
+    },
+    calculateMonthlyCost: () => estimate([{ label: 'On-prem host (simulated, no AWS charge)', amount: 0 }]),
+    getSpecSummary: (cfg) => {
+      const services = Array.isArray(cfg.services) ? cfg.services.join(', ') : '';
+      return `${cfg.privateIp || 'no IP'}${services ? ` • ${services}` : ''}`;
+    },
+  },
+
+  'vpc-peering': {
+    type: 'vpc-peering',
+    name: 'VPC Peering Connection',
+    shortName: 'PCX',
+    category: 'Networking',
+    color: '#a78bfa',
+    defaultConfig: {
+      requesterVpcId: '',
+      accepterVpcId: '',
+      status: 'active',
+    },
+    calculateMonthlyCost: () => estimate([
+      { label: 'VPC peering connection (no hourly charge)', amount: 0 },
+      { label: 'Cross-AZ/region data transfer billed separately (not modeled)', amount: 0 },
+    ]),
+    getSpecSummary: (cfg) => `${cfg.requesterVpcId || '?'} ↔ ${cfg.accepterVpcId || '?'} (${cfg.status || 'active'})`,
   },
 };

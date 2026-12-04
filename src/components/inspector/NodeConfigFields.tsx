@@ -11,7 +11,7 @@ import {
   type SubnetCidrRef,
 } from '../../utils/cidrValidator';
 
-type FieldType = 'text' | 'number' | 'select' | 'checkbox' | 'routes' | 'range';
+type FieldType = 'text' | 'number' | 'select' | 'checkbox' | 'routes' | 'range' | 'nacl-rules' | 'forwarding-rules' | 'string-list' | 'subnet-multi';
 
 interface ConfigField {
   key: string;
@@ -31,14 +31,17 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
   ],
   subnet: [
     { key: 'tier', label: 'Tier', type: 'select', options: ['Public', 'Private'] },
+    { key: 'purpose', label: 'Purpose', type: 'select', options: ['General', 'Application', 'Data'] },
     { key: 'cidr', label: 'CIDR Block', type: 'text' },
     { key: 'az', label: 'Availability Zone', type: 'select' },
     { key: 'mapPublicIpOnLaunch', label: 'Map Public IP on Launch', type: 'checkbox' },
     { key: 'routeTable', label: 'Route Table', type: 'routes' },
   ],
   igw: [],
+  'nat-gateway': [{ key: 'dataProcessedGb', label: 'Data Processed (GB/mo)', type: 'number' }],
   alb: [
     { key: 'scheme', label: 'Scheme', type: 'select', options: ['internet-facing', 'internal'] },
+    { key: 'subnetIds', label: 'Also attached to subnets (multi-AZ)', type: 'subnet-multi' },
     { key: 'lcuEstimate', label: 'LCU Estimate', type: 'number', step: 1 },
     { key: 'dataProcessedGb', label: 'Data Processed (GB/mo)', type: 'number' },
   ],
@@ -95,6 +98,24 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
     { key: 'os', label: 'Operating System', type: 'select', options: ['Linux', 'Windows'] },
     { key: 'rootVolumeGb', label: 'Root EBS Volume (GB, gp3)', type: 'number', step: 1 },
     { key: 'internetEgressGb', label: 'Internet Egress (GB/mo)', type: 'number' },
+    { key: 'publicIp', label: 'Assign Public IP', type: 'checkbox' },
+  ],
+  asg: [
+    {
+      key: 'instanceType',
+      label: 'Instance Type',
+      type: 'select',
+      options: ['t3.micro', 't3.small', 't3.medium', 't3.large', 'm6i.large'],
+    },
+    { key: 'minCapacity', label: 'Min Capacity', type: 'number', step: 1, min: 0 },
+    { key: 'desiredCapacity', label: 'Desired Capacity', type: 'number', step: 1, min: 0 },
+    { key: 'maxCapacity', label: 'Max Capacity', type: 'number', step: 1, min: 0 },
+    { key: 'subnetIds', label: 'Also spans subnets (multi-AZ)', type: 'subnet-multi' },
+    { key: 'rootVolumeGb', label: 'Root Volume (GB)', type: 'number' },
+  ],
+  efs: [
+    { key: 'storageGb', label: 'Storage (GB)', type: 'number' },
+    { key: 'subnetIds', label: 'Also has mount targets in', type: 'subnet-multi' },
   ],
   lambda: [
     {
@@ -107,6 +128,22 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
     { key: 'ephemeralStorageMb', label: 'Ephemeral Storage (MB)', type: 'number', step: 64, min: 512, max: 10240 },
     { key: 'requestsMillions', label: 'Invocations (millions)', type: 'number' },
     { key: 'avgDurationMs', label: 'Avg Duration (ms)', type: 'number', step: 10 },
+  ],
+  api: [
+    { key: 'avgLatencyMs', label: 'Avg Request Latency (ms)', type: 'number', step: 10 },
+    { key: 'requestsMillions', label: 'Requests (millions/mo)', type: 'number' },
+    { key: 'synchronous', label: 'Synchronous request/response', type: 'checkbox' },
+  ],
+  worker: [
+    {
+      key: 'instanceType',
+      label: 'Worker Instance Type',
+      type: 'select',
+      options: ['t3.micro', 't3.small', 't3.medium', 't3.large', 'm6i.large'],
+    },
+    { key: 'count', label: 'Worker Count', type: 'number', step: 1 },
+    { key: 'avgProcessingSec', label: 'Avg Processing Time (sec)', type: 'number', step: 1 },
+    { key: 'synchronous', label: 'Synchronous direct invocation', type: 'checkbox' },
   ],
   rds: [
     { key: 'engine', label: 'Database Engine', type: 'select', options: ['PostgreSQL', 'MySQL', 'MariaDB'] },
@@ -122,6 +159,8 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
       type: 'select',
       options: ['Single-AZ', 'Multi-AZ DB Instance (2x)', 'Multi-AZ DB Cluster (3x)'],
     },
+    { key: 'publiclyAccessible', label: 'Publicly Accessible', type: 'checkbox' },
+    { key: 'subnetIds', label: 'DB subnet group (also in subnets)', type: 'subnet-multi' },
     { key: 'storageType', label: 'Storage Type', type: 'select', options: ['gp3', 'io2'] },
     { key: 'storageGb', label: 'Allocated Storage (GB)', type: 'number' },
     { key: 'backupRetentionGb', label: 'Backup Storage (GB)', type: 'number' },
@@ -132,6 +171,29 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
     { key: 'writeRequestsMillions', label: 'Write Requests (millions)', type: 'number' },
     { key: 'storageGb', label: 'Storage (GB)', type: 'number' },
   ],
+  'route53-resolver-endpoint': [
+    { key: 'direction', label: 'Direction', type: 'select', options: ['inbound', 'outbound'] },
+    { key: 'vpcId', label: 'VPC ID (logical)', type: 'text' },
+    { key: 'subnetIds', label: 'Placed In Subnet IDs (comma-separated)', type: 'text' },
+    { key: 'azs', label: 'Availability Zones (comma-separated)', type: 'text' },
+    { key: 'allowedSourceCidr', label: 'Allowed Source CIDR (DNS)', type: 'text' },
+    { key: 'forwardingRules', label: 'Forwarding Rules (outbound)', type: 'forwarding-rules' },
+  ],
+  nacl: [
+    { key: 'attachedSubnetId', label: 'Attached Subnet ID', type: 'text' },
+    { key: 'rules', label: 'NACL Rules', type: 'nacl-rules' },
+  ],
+  'onprem-host': [
+    { key: 'privateIp', label: 'Private IP', type: 'text' },
+    { key: 'services', label: 'Services (comma-separated)', type: 'text' },
+    { key: 'forwardsDnsFor', label: 'Forwards DNS For Domain', type: 'text' },
+  ],
+  'vpc-peering': [
+    { key: 'requesterVpcId', label: 'Requester VPC ID', type: 'text' },
+    { key: 'accepterVpcId', label: 'Accepter VPC ID', type: 'text' },
+    { key: 'status', label: 'Status', type: 'select', options: ['active', 'pending-acceptance'] },
+  ],
+
   elasticache: [
     { key: 'engine', label: 'Engine', type: 'select', options: ['Valkey / Redis', 'Memcached'] },
     {
@@ -155,15 +217,27 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
     { key: 'getRequestsThousands', label: 'GET/SELECT Requests (thousands)', type: 'number' },
     { key: 'internetEgressGb', label: 'Internet Egress (GB/mo)', type: 'number' },
   ],
+  sns: [
+    { key: 'topicType', label: 'Topic Type', type: 'select', options: ['Standard', 'FIFO'] },
+    { key: 'publishesMillions', label: 'Publishes (millions/mo)', type: 'number' },
+  ],
   sqs: [
     { key: 'queueType', label: 'Queue Type', type: 'select', options: ['Standard', 'FIFO'] },
+    {
+      key: 'queueRole',
+      label: 'Queue Role',
+      type: 'select',
+      options: ['Primary', 'Dead-Letter Queue'],
+    },
+    { key: 'visibilityTimeoutSec', label: 'Visibility Timeout (sec)', type: 'number', step: 1, min: 0 },
+    { key: 'maxReceiveCount', label: 'Max Receive Count (redrive)', type: 'number', step: 1, min: 1, max: 10 },
     { key: 'requestsMillions', label: 'Requests (millions)', type: 'number' },
   ],
 };
 
 const fieldClass =
   'w-full rounded-md border border-line-strong bg-surface-2 px-2 py-1.5 text-xs text-ink outline-none focus:border-accent';
-const ROUTE_TARGETS = ['local', 'igw', 'nat-gw', 'vpce'];
+const ROUTE_TARGETS = ['local', 'igw', 'nat-gw', 'vpce', 'peering-onprem-aws'];
 
 function findParentVpc(nodes: AppNode[], nodeId: string): AppNode | undefined {
   const byId = new Map(nodes.map((node) => [node.id, node]));
@@ -227,7 +301,7 @@ function RouteTableEditor({ routes, onChange }: RouteTableEditorProps) {
               aria-label={`Route ${index + 1} target`}
               onChange={(event) => updateRoute(index, { target: event.target.value })}
             >
-              {ROUTE_TARGETS.map((target) => (
+              {[...new Set([...ROUTE_TARGETS, route.target].filter(Boolean))].map((target) => (
                 <option key={target} value={target}>
                   {target}
                 </option>
@@ -244,6 +318,154 @@ function RouteTableEditor({ routes, onChange }: RouteTableEditorProps) {
           </div>
         ))}
         {routes.length === 0 && <p className="text-[10px] text-ink-6">No routes configured.</p>}
+      </div>
+    </div>
+  );
+}
+
+function normalizeStringList(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map((v) => String(v)).filter(Boolean);
+  if (typeof value === 'string') return value.split(',').map((s) => s.trim()).filter(Boolean);
+  return [];
+}
+
+function normalizeForwardingRules(value: unknown): Array<{ id: string; domainName: string; targetIps: string }> {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((r): r is Record<string, unknown> => typeof r === 'object' && r !== null)
+    .map((r, i) => ({
+      id: String(r.id ?? `fr-${i + 1}`),
+      domainName: String(r.domainName ?? ''),
+      targetIps: Array.isArray(r.targetIps) ? r.targetIps.join(', ') : String(r.targetIps ?? ''),
+    }));
+}
+
+function normalizeNaclRules(value: unknown): Array<{ id: string; direction: 'inbound' | 'outbound'; protocol: 'TCP' | 'UDP' | 'TCP/UDP' | 'ALL'; portRange: string; cidr: string; action: 'ALLOW' | 'DENY'; description?: string }> {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((r): r is Record<string, unknown> => typeof r === 'object' && r !== null)
+    .map((r, i) => ({
+      id: String(r.id ?? `nacl-${i + 1}`),
+      direction: r.direction === 'outbound' ? 'outbound' : 'inbound',
+      protocol: (['TCP', 'UDP', 'TCP/UDP', 'ALL'].includes(String(r.protocol)) ? String(r.protocol) : 'TCP/UDP') as any,
+      portRange: String(r.portRange ?? 'ALL'),
+      cidr: String(r.cidr ?? '0.0.0.0/0'),
+      action: r.action === 'DENY' ? 'DENY' : 'ALLOW',
+      description: r.description ? String(r.description) : '',
+    }));
+}
+
+function ForwardingRulesEditor({ rules, onChange }: { rules: Array<{ id: string; domainName: string; targetIps: string }>; onChange: (rules: Array<{ id: string; domainName: string; targetIps: string }>) => void }) {
+  const update = (index: number, patch: Partial<{ id: string; domainName: string; targetIps: string }>) =>
+    onChange(rules.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  return (
+    <div>
+      <div className="mb-1 flex items-center justify-between text-[10px] text-ink-5">
+        <span>Forwarding Rules</span>
+        <button type="button" className="flex items-center gap-1 rounded border border-line-strong px-1.5 py-0.5 text-accent-hover hover:border-accent"
+          onClick={() => onChange([...rules, { id: `fr-${Date.now().toString(36)}`, domainName: '', targetIps: '' }])}>
+          <Plus size={10} /> Add rule
+        </button>
+      </div>
+      <div className="space-y-2">
+        {rules.map((rule, index) => (
+          <div key={rule.id || index} className="rounded border border-line-strong/60 bg-surface-2 p-2 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[9px] text-ink-5">Rule {index + 1}</span>
+              <button type="button" className="rounded border border-line-strong p-1 text-ink-4 hover:border-danger hover:text-danger" aria-label={`Remove forwarding rule ${index + 1}`} onClick={() => onChange(rules.filter((_, i) => i !== index))}><Trash2 size={10} /></button>
+            </div>
+            <input className={`${fieldClass} min-w-0`} value={rule.domainName} placeholder="corp.corpgrid.internal" aria-label={`Forwarding rule ${index + 1} domain`} onChange={(e) => update(index, { domainName: e.target.value })} />
+            <input className={`${fieldClass} min-w-0`} value={rule.targetIps} placeholder="192.168.10.50" aria-label={`Forwarding rule ${index + 1} target IPs`} onChange={(e) => update(index, { targetIps: e.target.value })} />
+            <div className="text-[9px] text-ink-6">Domain and target DNS IP(s), comma-separated.</div>
+          </div>
+        ))}
+        {rules.length === 0 && <p className="text-[10px] text-ink-6">No forwarding rules configured.</p>}
+      </div>
+    </div>
+  );
+}
+
+function NaclRulesEditor({ rules, onChange }: { rules: Array<{ id: string; direction: 'inbound' | 'outbound'; protocol: 'TCP' | 'UDP' | 'TCP/UDP' | 'ALL'; portRange: string; cidr: string; action: 'ALLOW' | 'DENY'; description?: string }>; onChange: (rules: any[]) => void }) {
+  const update = (index: number, patch: any) => onChange(rules.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  return (
+    <div>
+      <div className="mb-1 flex items-center justify-between text-[10px] text-ink-5">
+        <span>NACL Rules (stateless)</span>
+        <button type="button" className="flex items-center gap-1 rounded border border-line-strong px-1.5 py-0.5 text-accent-hover hover:border-accent"
+          onClick={() => onChange([...rules, { id: `nacl-${Date.now().toString(36)}`, direction: 'inbound', protocol: 'TCP/UDP', portRange: '53', cidr: '192.168.10.0/24', action: 'ALLOW', description: '' }])}>
+          <Plus size={10} /> Add rule
+        </button>
+      </div>
+      <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+        {rules.map((rule, index) => (
+          <div key={rule.id || index} className="rounded border border-line-strong/60 bg-surface-2 p-2 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[9px] text-ink-5">Rule {index + 1}</span>
+              <button type="button" className="rounded border border-line-strong p-1 text-ink-4 hover:border-danger hover:text-danger" aria-label={`Remove NACL rule ${index + 1}`} onClick={() => onChange(rules.filter((_, i) => i !== index))}><Trash2 size={10} /></button>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <select className={fieldClass} value={rule.direction} onChange={(e) => update(index, { direction: e.target.value })} aria-label={`NACL rule ${index+1} direction`}>
+                <option value="inbound">inbound</option><option value="outbound">outbound</option>
+              </select>
+              <select className={fieldClass} value={rule.action} onChange={(e) => update(index, { action: e.target.value })} aria-label={`NACL rule ${index+1} action`}>
+                <option value="ALLOW">ALLOW</option><option value="DENY">DENY</option>
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <select className={fieldClass} value={rule.protocol} onChange={(e) => update(index, { protocol: e.target.value })} aria-label={`NACL rule ${index+1} protocol`}>
+                <option value="TCP">TCP</option><option value="UDP">UDP</option><option value="TCP/UDP">TCP/UDP</option><option value="ALL">ALL</option>
+              </select>
+              <input className={fieldClass} value={rule.portRange} placeholder="53 or 1024-65535 or ALL" aria-label={`NACL rule ${index+1} port range`} onChange={(e) => update(index, { portRange: e.target.value })} />
+            </div>
+            <input className={fieldClass} value={rule.cidr} placeholder="192.168.10.0/24" aria-label={`NACL rule ${index+1} CIDR`} onChange={(e) => update(index, { cidr: e.target.value })} />
+            <input className={fieldClass} value={rule.description || ''} placeholder="Description (optional)" aria-label={`NACL rule ${index+1} description`} onChange={(e) => update(index, { description: e.target.value })} />
+          </div>
+        ))}
+        {rules.length === 0 && <p className="text-[10px] text-ink-6">No NACL rules configured.</p>}
+      </div>
+    </div>
+  );
+}
+
+function SubnetMultiSelect({
+  label,
+  selected,
+  candidates,
+  ownSubnetId,
+  onChange,
+}: {
+  label: string;
+  selected: string[];
+  candidates: AppNode[];
+  ownSubnetId?: string;
+  onChange: (ids: string[]) => void;
+}) {
+  const toggle = (id: string) =>
+    onChange(selected.includes(id) ? selected.filter((value) => value !== id) : [...selected, id]);
+  return (
+    <div>
+      <span className="mb-1 block text-[10px] text-ink-5">{label}</span>
+      <div className="space-y-1 rounded-md border border-line-strong/60 bg-surface/40 p-2">
+        {candidates.map((subnet) => {
+          const own = subnet.id === ownSubnetId;
+          return (
+            <label key={subnet.id} className="flex cursor-pointer items-center gap-2 text-[11px] text-ink-3">
+              <input
+                type="checkbox"
+                className="h-3.5 w-3.5 accent-accent"
+                checked={own || selected.includes(subnet.id)}
+                disabled={own}
+                onChange={() => toggle(subnet.id)}
+              />
+              <span className="min-w-0 flex-1 truncate">{subnet.data.label}</span>
+              <span className="shrink-0 font-mono text-[9px] text-ink-5">
+                {String(subnet.data.config.az ?? '')} · {String(subnet.data.config.tier ?? '')}
+              </span>
+              {own && <span className="shrink-0 text-[9px] text-ink-5">(placed here)</span>}
+            </label>
+          );
+        })}
+        {candidates.length === 0 && <p className="text-[10px] text-ink-6">No subnets in this VPC yet.</p>}
       </div>
     </div>
   );
@@ -270,6 +492,40 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
   const isSubnet = serviceType === 'subnet';
   const parentVpc = useMemo(() => findParentVpc(nodes, node.id), [nodes, node.id]);
   const azOptions = useMemo(() => getAvailabilityZones(region), [region]);
+  const vpcSubnets = useMemo(() => {
+    const ownVpc = findParentVpc(nodes, node.id);
+    return nodes.filter(
+      (candidate) =>
+        candidate.data.serviceType === 'subnet' && findParentVpc(nodes, candidate.id)?.id === ownVpc?.id
+    );
+  }, [nodes, node.id]);
+  const ownSubnetId = useMemo(() => {
+    const byId = new Map(nodes.map((candidate) => [candidate.id, candidate]));
+    let cursor = node.parentId ? byId.get(node.parentId) : undefined;
+    while (cursor) {
+      if (cursor.data.serviceType === 'subnet') return cursor.id;
+      cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined;
+    }
+    return undefined;
+  }, [nodes, node.parentId]);
+  const isDlqQueue =
+    serviceType === 'sqs' &&
+    (config.queueRole === 'Dead-Letter Queue' ||
+      config.isDlq === true ||
+      /dlq|dead[\s-]?letter/i.test(node.id) ||
+      /dlq|dead[\s-]?letter/i.test(node.data.label));
+  const dlqCandidates = useMemo(() => {
+    if (serviceType !== 'sqs') return [];
+    return nodes.filter(
+      (candidate) =>
+        candidate.id !== node.id &&
+        candidate.data.serviceType === 'sqs' &&
+        (candidate.data.config?.queueRole === 'Dead-Letter Queue' ||
+          candidate.data.config?.isDlq === true ||
+          /dlq|dead[\s-]?letter/i.test(candidate.id) ||
+          /dlq|dead[\s-]?letter/i.test(candidate.data.label))
+    );
+  }, [nodes, node.id, serviceType]);
 
   const subnetValidation = useMemo(() => {
     if (!isSubnet) return null;
@@ -305,6 +561,10 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
           parentVpc ? String(parentVpc.data.config.cidr || '') : undefined
         ),
       });
+      return;
+    }
+    if (serviceType === 'rds' && key === 'deploymentOption') {
+      onUpdateConfig(node.id, { deploymentOption: value, multiAz: String(value).startsWith('Multi-AZ') });
       return;
     }
     onUpdateConfig(node.id, { [key]: value });
@@ -364,6 +624,40 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
                   key={field.key}
                   routes={normalizeRoutes(value)}
                   onChange={(routes) => onUpdateConfig(node.id, { routeTable: routes })}
+                />
+              );
+            }
+
+            if (field.type === 'subnet-multi') {
+              const selectedIds = Array.isArray(value) ? value.map(String) : [];
+              return (
+                <SubnetMultiSelect
+                  key={field.key}
+                  label={field.label}
+                  selected={selectedIds}
+                  candidates={vpcSubnets}
+                  ownSubnetId={ownSubnetId}
+                  onChange={(ids) => onUpdateConfig(node.id, { subnetIds: ids })}
+                />
+              );
+            }
+
+            if (field.type === 'forwarding-rules') {
+              return (
+                <ForwardingRulesEditor
+                  key={field.key}
+                  rules={normalizeForwardingRules(value)}
+                  onChange={(rules) => onUpdateConfig(node.id, { forwardingRules: rules })}
+                />
+              );
+            }
+
+            if (field.type === 'nacl-rules') {
+              return (
+                <NaclRulesEditor
+                  key={field.key}
+                  rules={normalizeNaclRules(value)}
+                  onChange={(rules) => onUpdateConfig(node.id, { rules })}
                 />
               );
             }
@@ -439,6 +733,12 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
               );
             }
 
+            const isCsvArrayField = (serviceType === 'route53-resolver-endpoint' && (field.key === 'subnetIds' || field.key === 'azs'))
+              || (serviceType === 'onprem-host' && field.key === 'services');
+            const displayValue = isCsvArrayField
+              ? (Array.isArray(value) ? value.join(', ') : String(value ?? ''))
+              : (value ?? '');
+
             return (
               <div key={field.key}>
                 <label className="block">
@@ -449,10 +749,18 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
                     step={field.step}
                     min={field.min}
                     max={field.max}
-                    value={value ?? ''}
-                    onChange={(event) =>
-                      updateField(field.key, field.type === 'number' ? Number(event.target.value) : event.target.value)
-                    }
+                    value={displayValue as any}
+                    onChange={(event) => {
+                      if (field.type === 'number') {
+                        updateField(field.key, Number(event.target.value));
+                        return;
+                      }
+                      if (isCsvArrayField) {
+                        updateField(field.key, normalizeStringList(event.target.value));
+                        return;
+                      }
+                      updateField(field.key, event.target.value);
+                    }}
                   />
                 </label>
                 {isSubnet && field.key === 'cidr' && subnetValidation && (
@@ -470,6 +778,37 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
               </div>
             );
           })}
+
+          {serviceType === 'sqs' && !isDlqQueue && (
+            <div className="rounded-md border border-line-strong/60 bg-surface/40 p-2">
+              <label className="block">
+                <span className="mb-1 block text-[10px] text-ink-5">Dead-Letter Queue (redrive target)</span>
+                <select
+                  className={fieldClass}
+                  value={String(config.dlqId ?? '')}
+                  onChange={(event) => onUpdateConfig(node.id, { dlqId: event.target.value })}
+                >
+                  <option value="">Not configured</option>
+                  {dlqCandidates.map((candidate) => (
+                    <option key={candidate.id} value={candidate.id}>
+                      {candidate.data.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="mt-1 text-[9px] leading-relaxed text-ink-5">
+                Add an SQS queue, set its Queue Role to Dead-Letter Queue, then select it here or draw a
+                Redrive edge between the two queues.
+              </p>
+            </div>
+          )}
+
+          {serviceType === 'sqs' && isDlqQueue && (
+            <p className="rounded-md border border-warning/30 bg-warning/10 p-2 text-[10px] leading-relaxed text-warning-ink">
+              This node is a Dead-Letter Queue. Its redrive threshold is configured on the primary queue
+              that points at it.
+            </p>
+          )}
         </div>
       </div>
 

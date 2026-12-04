@@ -1,8 +1,26 @@
 import { Activity } from 'lucide-react';
 import type { AppEdge, AppNode } from '../../store/useArchStore';
-import type { AwsEdgeData } from '../../types/architecture';
+import type { AwsEdgeData, EdgeRelationship } from '../../types/architecture';
 
-const EDGE_PROTOCOLS = ['HTTPS', 'HTTP', 'TCP', 'UDP', 'S3 API', 'SQS'];
+const EDGE_PROTOCOLS = ['HTTPS', 'HTTP', 'TCP', 'UDP', 'S3 API', 'SQS', 'EVENT'];
+
+const EDGE_RELATIONSHIPS: { value: EdgeRelationship; label: string }[] = [
+  { value: 'traffic', label: 'Network traffic' },
+  { value: 'invoke', label: 'Synchronous invocation' },
+  { value: 'publish', label: 'SNS publish' },
+  { value: 'subscribe', label: 'SNS subscription' },
+  { value: 'consume', label: 'Queue consume / poll' },
+  { value: 'redrive', label: 'Redrive to DLQ' },
+];
+
+const RELATIONSHIP_LABELS: Record<EdgeRelationship, string> = {
+  traffic: 'Traffic',
+  invoke: 'Synchronous call',
+  publish: 'Publish event',
+  subscribe: 'SNS subscription',
+  consume: 'Poll messages',
+  redrive: 'Redrive policy',
+};
 
 const fieldClass =
   'w-full rounded-md border border-line-strong bg-surface-2 px-2 py-1.5 text-xs text-ink outline-none focus:border-accent';
@@ -33,6 +51,12 @@ export default function EdgeInspector({ edge, nodes, onUpdate, onUpdateMeta }: E
       ...(hasCustomLabel ? {} : { label: `${protocol} :${nextPort}` }),
     });
 
+  const updateRelationship = (nextRelationship: EdgeRelationship) =>
+    onUpdate(edge.id, {
+      relationship: nextRelationship,
+      ...(hasCustomLabel ? {} : { label: RELATIONSHIP_LABELS[nextRelationship] }),
+    });
+
   return (
     <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
       <div className="rounded-lg border border-line bg-surface-2/40 p-3 text-[11px] text-ink-4">
@@ -57,6 +81,26 @@ export default function EdgeInspector({ edge, nodes, onUpdate, onUpdateMeta }: E
             </option>
           ))}
         </select>
+      </label>
+
+      <label className="block">
+        <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-ink-5">
+          Relationship
+        </span>
+        <select
+          className={fieldClass}
+          value={edge.data?.relationship ?? 'traffic'}
+          onChange={(event) => updateRelationship(event.target.value as EdgeRelationship)}
+        >
+          {EDGE_RELATIONSHIPS.map((relationship) => (
+            <option key={relationship.value} value={relationship.value}>
+              {relationship.label}
+            </option>
+          ))}
+        </select>
+        <span className="mt-1 block text-[9px] leading-relaxed text-ink-5">
+          Use &quot;Redrive to DLQ&quot; for a queue → Dead-Letter Queue policy link.
+        </span>
       </label>
 
       <label className="block">

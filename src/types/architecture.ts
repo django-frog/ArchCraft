@@ -2,17 +2,36 @@ export type AwsServiceType =
   | 'vpc'
   | 'subnet'
   | 'igw'
+  | 'nat-gateway'
   | 'alb'
   | 'vpce'
   | 'ec2'
+  | 'asg'
   | 'lambda'
+  | 'api'
+  | 'worker'
   | 'rds'
   | 'ebs'
+  | 'efs'
   | 's3'
+  | 'sns'
   | 'sqs'
   | 'elasticache'
   | 'cloudfront'
-  | 'dynamodb';
+  | 'dynamodb'
+  | 'route53-resolver-endpoint'
+  | 'nacl'
+  | 'onprem-host'
+  | 'vpc-peering';
+
+/** Semantics of a connection, used by the challenge evaluator and the inspector. */
+export type EdgeRelationship =
+  | 'traffic'
+  | 'invoke'
+  | 'publish'
+  | 'subscribe'
+  | 'consume'
+  | 'redrive';
 
 export type ServiceCategory = 'Networking' | 'Compute' | 'Database' | 'Storage' | 'Integration & Edge';
 
@@ -21,11 +40,18 @@ export interface RouteTableEntry {
   target: string;
 }
 
+/** Deterministic tier purpose so the challenge evaluator can tell app and data subnets apart. */
+export type SubnetPurpose = 'General' | 'Application' | 'Data';
+
 export interface SubnetConfig {
   tier: 'Public' | 'Private';
+  /** Optional on legacy projects; new challenges set this explicitly. */
+  purpose?: SubnetPurpose;
   cidr: string;
   az: string;
   mapPublicIpOnLaunch: boolean;
+  /** Display-only name for the embedded route table, e.g. "public-rt". */
+  routeTableName?: string;
   routeTable: RouteTableEntry[];
 }
 
@@ -51,7 +77,51 @@ export interface SecurityRule {
   protocol: 'TCP' | 'UDP' | 'ICMP' | 'ALL';
   portRange: string;
   sourceOrDest: string; // e.g., "0.0.0.0/0" or "sg-app-tier"
+  /** When set, this rule references another Security Group instead of a CIDR. */
+  sourceSecurityGroupId?: string;
   description: string;
+}
+
+export interface NaclRule {
+  id: string;
+  direction: 'inbound' | 'outbound';
+  protocol: 'TCP' | 'UDP' | 'TCP/UDP' | 'ALL';
+  portRange: string; // e.g. "53", "1024-65535", "ALL"
+  cidr: string;
+  action: 'ALLOW' | 'DENY';
+  description?: string;
+}
+
+export interface ResolverForwardingRule {
+  id: string;
+  domainName: string;
+  targetIps: string; // comma-separated IPs for simple UI editing
+}
+
+export interface Route53ResolverEndpointConfig {
+  direction: 'inbound' | 'outbound';
+  vpcId?: string;
+  subnetIds: string[]; // subnet node IDs / names placed in
+  azs: string[]; // explicit AZs for evaluator clarity
+  allowedSourceCidr?: string;
+  forwardingRules?: ResolverForwardingRule[];
+}
+
+export interface NaclConfig {
+  attachedSubnetId: string;
+  rules: NaclRule[];
+}
+
+export interface OnPremHostConfig {
+  privateIp: string;
+  services: string[]; // e.g. ["dns-forwarder", "corp-app"]
+  forwardsDnsFor?: string;
+}
+
+export interface VpcPeeringConfig {
+  requesterVpcId: string;
+  accepterVpcId: string;
+  status: 'active' | 'pending-acceptance';
 }
 
 export interface SecurityGroup {
@@ -74,6 +144,8 @@ export interface AwsEdgeData extends Record<string, unknown> {
   protocol: string;
   port: string;
   label?: string;
+  /** Distinguishes normal traffic from event fan-out / redrive relationships. */
+  relationship?: EdgeRelationship;
 }
 
 /** Exact React Flow camera framing, persisted so exports and shared links restore the same view. */
@@ -113,6 +185,8 @@ export interface RegionRates {
   lambda: { requests: number; gbSeconds: number; ephemeralStorageGbSecond?: number };
   /** Storage is USD per GB-month; `putRequests`/`getRequests` are USD per 1,000 requests. */
   s3: { standard: number; standardIa: number; putRequests: number; getRequests?: number };
+  /** EFS Standard storage in USD per GB-month. */
+  efs: { standardGb: number };
   /** NAT Gateway USD per hour and USD per GB processed. */
   vpc: { natGatewayHourly: number; natGatewayDataGb: number };
   /** ALB fixed hourly charge and per-LCU-hour capacity charge. */

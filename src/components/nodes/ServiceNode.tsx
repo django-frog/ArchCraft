@@ -2,6 +2,9 @@ import { memo, useMemo } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import {
   Cloud,
+  Cpu,
+  FolderTree,
+  Layers,
   Database,
   Globe,
   HardDrive,
@@ -9,8 +12,11 @@ import {
   MessageSquare,
   Network,
   Plug,
+  RadioTower,
   Server,
   Shield,
+  ShieldAlert,
+  Waypoints,
   Zap,
   type LucideIcon,
 } from 'lucide-react';
@@ -31,14 +37,24 @@ const SERVICE_ICONS: Record<AwsServiceType, LucideIcon> = {
   alb: Network,
   vpce: Plug,
   ec2: Server,
+  asg: Layers,
+  efs: FolderTree,
+  'nat-gateway': Waypoints,
   lambda: Zap,
+  api: Globe,
+  worker: Cpu,
   rds: Database,
   ebs: HardDrive,
   s3: Cloud,
+  sns: RadioTower,
   sqs: MessageSquare,
   elasticache: Layers2,
   cloudfront: Cloud,
   dynamodb: Database,
+  'route53-resolver-endpoint': Waypoints,
+  nacl: ShieldAlert,
+  'onprem-host': Server,
+  'vpc-peering': Network,
 };
 
 const HANDLES = [
@@ -65,6 +81,16 @@ const ServiceNode = memo(({ id, data, selected }: NodeProps<AppNode>) => {
   const attachedGroups = (data.securityGroupIds || [])
     .map((sgId) => securityGroups.find((sg) => sg.id === sgId)?.name || sgId)
     .slice(0, 3);
+  const isDlq =
+    data.serviceType === 'sqs' &&
+    (data.config?.queueRole === 'Dead-Letter Queue' ||
+      data.config?.isDlq === true ||
+      /dlq|dead[\s-]?letter/i.test(id) ||
+      /dlq|dead[\s-]?letter/i.test(data.label));
+  const shortName = isDlq ? 'DLQ' : def.shortName;
+  const isSynchronousEndpoint =
+    (data.serviceType === 'api' || data.serviceType === 'worker') &&
+    data.config?.synchronous === true;
 
   return (
     <div
@@ -112,9 +138,12 @@ const ServiceNode = memo(({ id, data, selected }: NodeProps<AppNode>) => {
         )}
         <span
           className="shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide"
-          style={{ backgroundColor: `${def.color}1f`, color: serviceTextColor(def.color, theme) }}
+          style={{
+            backgroundColor: `${isDlq ? '#f87171' : def.color}1f`,
+            color: serviceTextColor(isDlq ? '#f87171' : def.color, theme),
+          }}
         >
-          {def.shortName}
+          {shortName}
         </span>
       </div>
 
@@ -124,6 +153,22 @@ const ServiceNode = memo(({ id, data, selected }: NodeProps<AppNode>) => {
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-1">
+          {(data.serviceType === 'api' || data.serviceType === 'worker') && (
+            <span
+              className={`rounded-full border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
+                isSynchronousEndpoint
+                  ? 'border-danger/40 bg-danger/10 text-danger-ink'
+                  : 'border-success/40 bg-success/10 text-success-ink'
+              }`}
+              title={
+                isSynchronousEndpoint
+                  ? 'Synchronous: callers wait for this step to finish'
+                  : 'Asynchronous: work is buffered or published without waiting'
+              }
+            >
+              {isSynchronousEndpoint ? 'Sync' : 'Async'}
+            </span>
+          )}
           <span className="rounded-full border border-success/30 bg-success/10 px-2 py-0.5 text-[10px] font-medium text-success-ink">
             ${monthlyCost.toFixed(2)}/mo
           </span>

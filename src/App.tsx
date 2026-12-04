@@ -3,6 +3,7 @@ import { ReactFlowProvider } from '@xyflow/react';
 import { AlertOctagon, CircleCheck, ExternalLink, Minimize2, X } from 'lucide-react';
 import AdvisorDrawer from './components/AdvisorDrawer';
 import CanvasBoard from './components/CanvasBoard';
+import ChallengePanel from './components/ChallengePanel';
 import DockPanel from './components/DockPanel';
 import ExportModal from './components/ExportModal';
 import InspectorPanel from './components/InspectorPanel';
@@ -11,6 +12,7 @@ import SecurityGroupModal from './components/SecurityGroupModal';
 import Sidebar from './components/Sidebar';
 import TopToolbar from './components/TopToolbar';
 import { useIsSmallScreen } from './hooks/useIsSmallScreen';
+import { getChallenge } from './data/challengeRegistry';
 import { useArchStore } from './store/useArchStore';
 import { useUiStore } from './store/useUiStore';
 import { applyTheme } from './theme';
@@ -24,11 +26,14 @@ interface HashBanner {
 export default function App() {
   const importProject = useArchStore((s) => s.importProject);
   const initializePricing = useArchStore((s) => s.initializePricing);
+  const loadScenario = useArchStore((s) => s.loadScenario);
   const theme = useUiStore((s) => s.theme);
   const readOnly = useIsSmallScreen();
   const [securityGroupsOpen, setSecurityGroupsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [advisorOpen, setAdvisorOpen] = useState(false);
+  const [challengeOpen, setChallengeOpen] = useState(false);
+  const [activeChallengeId, setActiveChallengeId] = useState<string | null>(null);
   const [hashBanner, setHashBanner] = useState<HashBanner | null>(null);
   // A shared link with a saved camera must not be overridden by the canvas's initial fitView.
   const [skipInitialFitView] = useState(() => {
@@ -126,6 +131,17 @@ export default function App() {
     };
   }, [importProject]);
 
+  // A direct link (?challenge=<id>) launches that lab.
+  useEffect(() => {
+    if (window.location.hash.startsWith('#arch=')) return;
+    const requested = getChallenge(new URLSearchParams(window.location.search).get('challenge'));
+    if (!requested) return;
+
+    loadScenario(requested.createScenario());
+    setActiveChallengeId(requested.id);
+    setChallengeOpen(true);
+  }, [loadScenario]);
+
   // Auto-dismiss the brief success toast; error banners stay until dismissed.
   useEffect(() => {
     if (hashBanner?.kind !== 'success') return;
@@ -159,10 +175,35 @@ export default function App() {
     };
   }, [editorFocusMode]);
 
+  const openChallenge = () => {
+    setSecurityGroupsOpen(false);
+    setExportOpen(false);
+    setAdvisorOpen(false);
+    setChallengeOpen(true);
+  };
+
+  // An empty id returns to the challenge list without touching the canvas.
+  const selectChallenge = (id: string) => {
+    const challenge = getChallenge(id);
+    if (!challenge) {
+      setActiveChallengeId(null);
+      return;
+    }
+    if (
+      useArchStore.getState().nodes.length > 0 &&
+      !window.confirm(`Start "${challenge.title}"? This replaces everything on the current canvas.`)
+    ) {
+      return;
+    }
+    loadScenario(challenge.createScenario());
+    setActiveChallengeId(challenge.id);
+  };
+
   const enterFocusMode = () => {
     setSecurityGroupsOpen(false);
     setExportOpen(false);
     setAdvisorOpen(false);
+    setChallengeOpen(false);
     setHashBanner(null);
     setExitPillVisible(true);
     setFocusMode(true);
@@ -178,6 +219,7 @@ export default function App() {
             onOpenSecurityGroups={() => setSecurityGroupsOpen(true)}
             onOpenExport={() => setExportOpen(true)}
             onOpenAdvisor={() => setAdvisorOpen(true)}
+            onOpenChallenge={openChallenge}
             onToggleFocus={enterFocusMode}
           />
         )}
@@ -191,6 +233,13 @@ export default function App() {
           <main className="relative min-w-0 flex-1">
             <CanvasBoard focusMode={editorFocusMode} readOnly={readOnly} skipInitialFitView={skipInitialFitView} />
           </main>
+          {!editorFocusMode && !readOnly && challengeOpen && (
+            <ChallengePanel
+              challengeId={activeChallengeId}
+              onSelect={selectChallenge}
+              onClose={() => setChallengeOpen(false)}
+            />
+          )}
           {!editorFocusMode && !readOnly && (
             <DockPanel side="right" panel="inspector" label="Inspector" widthClass="w-[22rem]">
               <InspectorPanel />

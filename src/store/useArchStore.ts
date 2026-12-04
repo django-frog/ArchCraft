@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import {
   addEdge,
+  reconnectEdge,
   type Node,
   type Edge,
   type OnNodesChange,
@@ -133,6 +134,9 @@ interface ArchState {
   onNodesChange: OnNodesChange<AppNode>;
   onEdgesChange: OnEdgesChange<AppEdge>;
   onConnect: OnConnect;
+  onReconnect: (oldEdge: AppEdge, connection: Connection) => void;
+  reverseEdge: (edgeId: string) => void;
+  deleteEdge: (edgeId: string) => void;
 
   addServiceNode: (serviceType: AwsServiceType, position?: { x: number; y: number }, parentId?: string) => void;
   updateNodeConfig: (nodeId: string, configPatch: Record<string, any>) => void;
@@ -211,6 +215,21 @@ export const useArchStore = create<ArchState>()(
 
       onNodesChange: (changes) => set({ nodes: changes.applyTo(get().nodes) }),
       onEdgesChange: (changes) => set({ edges: changes.applyTo(get().edges) }),
+      onReconnect: (oldEdge, connection) =>
+        set({ edges: reconnectEdge(oldEdge, connection, get().edges) }),
+      reverseEdge: (edgeId) =>
+        set({
+          edges: get().edges.map((e) =>
+            e.id === edgeId
+              ? { ...e, source: e.target, target: e.source, sourceHandle: e.targetHandle, targetHandle: e.sourceHandle }
+              : e
+          ),
+        }),
+      deleteEdge: (edgeId) =>
+        set({
+          edges: get().edges.filter((e) => e.id !== edgeId),
+          selectedEdgeId: get().selectedEdgeId === edgeId ? null : get().selectedEdgeId,
+        }),
       onConnect: (connection: Connection) => {
         const targetNode = get().nodes.find((node) => node.id === connection.target);
         const sourceNode = get().nodes.find((node) => node.id === connection.source);

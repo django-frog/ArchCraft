@@ -156,12 +156,18 @@ export interface AwsNodeData extends Record<string, unknown> {
   notes?: string;
 }
 
+export type EdgePathStyle = 'smooth' | 'curved' | 'straight';
+
 export interface AwsEdgeData extends Record<string, unknown> {
   protocol: string;
   port: string;
   label?: string;
   /** Distinguishes normal traffic from event fan-out / redrive relationships. */
   relationship?: EdgeRelationship;
+  /** Line shape; right-angle by default. */
+  pathStyle?: EdgePathStyle;
+  /** Where the right-angle bend sits between the two nodes (0-1, default 0.5). */
+  bend?: number;
 }
 
 /** Exact React Flow camera framing, persisted so exports and shared links restore the same view. */

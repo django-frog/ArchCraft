@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react';
-import { Handle, Position, type NodeProps } from '@xyflow/react';
+import { Handle, Position, useConnection, type NodeProps } from '@xyflow/react';
 import {
   Cloud,
   Cpu,
@@ -90,6 +90,9 @@ const ServiceNode = memo(({ id, data, selected }: NodeProps<AppNode>) => {
   const securityGroups = useArchStore((s) => s.securityGroups);
   const updateNodeLabel = useArchStore((s) => s.updateNodeLabel);
   const readOnly = useReadOnly();
+  const connection = useConnection();
+  const connecting = connection.inProgress;
+  const isHoverTarget = connecting && connection.toNode?.id === id && connection.fromNode?.id !== id;
   const { findings } = useArchitectureLint();
   const nodeFindings = findings.filter((finding) => finding.targetId === id);
 
@@ -131,11 +134,30 @@ const ServiceNode = memo(({ id, data, selected }: NodeProps<AppNode>) => {
           id={handle.id}
           type="source"
           position={handle.position}
-          className={`!h-3 !w-3 !rounded-full !border-2 !border-canvas !bg-ink-6 transition-all hover:!h-3.5 hover:!w-3.5 hover:!bg-accent ${
-            readOnly ? '!pointer-events-none !opacity-0' : ''
+          className={`!flex !h-5 !w-5 !items-center !justify-center !rounded-full !border-0 !bg-transparent transition-opacity after:block after:h-2.5 after:w-2.5 after:rounded-full after:border-2 after:border-canvas after:bg-accent after:transition-transform after:content-[''] hover:after:scale-150 ${
+            readOnly ? '!pointer-events-none !opacity-0' : connecting || selected ? '!opacity-100' : '!opacity-0 group-hover:!opacity-100'
           }`}
         />
       ))}
+      {/* Whole-card drop zone: while dragging a link, releasing anywhere on the card connects. */}
+      {!readOnly && (
+        <Handle
+          id="body"
+          type="source"
+          position={Position.Top}
+          isConnectableStart={false}
+          className={`!absolute !inset-0 !h-full !w-full !translate-x-0 !translate-y-0 !rounded-xl !border-0 !bg-transparent ${
+            connecting ? '!pointer-events-auto' : '!pointer-events-none'
+          }`}
+        />
+      )}
+      {isHoverTarget && (
+        <div
+          className={`pointer-events-none absolute -inset-1 rounded-2xl ring-2 ${
+            connection.isValid === false ? 'bg-danger/10 ring-danger' : 'bg-success/10 ring-success'
+          }`}
+        />
+      )}
 
       <div className="flex items-center gap-2 border-b border-line-strong/40 px-2.5 py-2">
         <span

@@ -3,13 +3,16 @@ import type { DragEvent } from 'react';
 import {
   Background,
   BackgroundVariant,
+  ConnectionLineType,
   ConnectionMode,
+  MarkerType,
   Controls,
   MiniMap,
   ReactFlow,
   useReactFlow,
   useUpdateNodeInternals,
   type IsValidConnection,
+  type EdgeTypes,
   type NodeTypes,
   type OnNodeDrag,
   type OnMoveEnd,
@@ -26,6 +29,7 @@ import {
 import { useUiStore } from '../store/useUiStore';
 import { THEME_RUNTIME } from '../theme';
 import type { AwsNodeData, AwsServiceType } from '../types/architecture';
+import DynamicEdge from './edges/DynamicEdge';
 import ContainerNode from './nodes/ContainerNode';
 import ServiceNode from './nodes/ServiceNode';
 import ShortcutHud from './ShortcutHud';
@@ -33,6 +37,14 @@ import ShortcutHud from './ShortcutHud';
 const nodeTypes: NodeTypes = {
   containerNode: ContainerNode,
   serviceNode: ServiceNode,
+};
+
+// Overriding the built-in names keeps saved projects and challenges working unchanged.
+const edgeTypes: EdgeTypes = {
+  smoothstep: DynamicEdge,
+  default: DynamicEdge,
+  step: DynamicEdge,
+  straight: DynamicEdge,
 };
 
 interface Point {
@@ -157,6 +169,7 @@ function CanvasBoardInner({
   const onNodesChange = useArchStore((s) => s.onNodesChange);
   const onEdgesChange = useArchStore((s) => s.onEdgesChange);
   const onConnect = useArchStore((s) => s.onConnect);
+  const onReconnect = useArchStore((s) => s.onReconnect);
   const addServiceNode = useArchStore((s) => s.addServiceNode);
   const setNodeParent = useArchStore((s) => s.setNodeParent);
   const setViewport = useArchStore((s) => s.setViewport);
@@ -211,6 +224,11 @@ function CanvasBoardInner({
     const sourceNode = currentNodes.find((node) => node.id === connection.source);
     const targetNode = currentNodes.find((node) => node.id === connection.target);
     if (!sourceNode || !targetNode) return false;
+    // One connection per direction between two services.
+    const duplicate = useArchStore
+      .getState()
+      .edges.some((e) => e.source === connection.source && e.target === connection.target && e.id !== (connection as { id?: string }).id);
+    if (duplicate) return false;
     return (
       !AWS_CATALOG[sourceNode.data.serviceType]?.isContainer &&
       !AWS_CATALOG[targetNode.data.serviceType]?.isContainer
@@ -307,9 +325,15 @@ function CanvasBoardInner({
           nodes={displayNodes}
           edges={displayEdges}
           nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
           onNodesChange={readOnly ? undefined : onNodesChange}
           onEdgesChange={readOnly ? undefined : onEdgesChange}
           onConnect={readOnly ? undefined : onConnect}
+          onReconnect={readOnly ? undefined : onReconnect}
+          connectionRadius={48}
+          reconnectRadius={24}
+          connectionLineType={ConnectionLineType.SmoothStep}
+          autoPanOnConnect
           isValidConnection={isValidConnection}
           onSelectionChange={readOnly ? undefined : handleSelectionChange}
           onInit={handleInit}
@@ -329,7 +353,7 @@ function CanvasBoardInner({
           fitViewOptions={{ padding: 0.18 }}
           minZoom={0.2}
           maxZoom={1.8}
-          defaultEdgeOptions={{ type: 'smoothstep' }}
+          defaultEdgeOptions={{ type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 } }}
         >
           <Background variant={BackgroundVariant.Dots} gap={22} size={1} color={runtime.gridDot} />
           {!focusMode && (

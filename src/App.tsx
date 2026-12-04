@@ -241,11 +241,27 @@ export default function App() {
             />
           )}
           {!editorFocusMode && !readOnly && (
-            <DockPanel side="right" panel="inspector" label="Inspector" widthClass="w-[22rem]">
+            <DockPanel side="right" panel="inspector" label="Inspector" widthClass="w-80">
               <InspectorPanel />
             </DockPanel>
           )}
         </div>
+
+        {!editorFocusMode && !readOnly && (
+          <footer className="flex h-6 shrink-0 items-center justify-center gap-2 border-t border-line bg-surface text-[10px] text-ink-4">
+            <span>
+              Built by <span className="font-medium text-ink-2">Mohammad Hamdan</span>
+            </span>
+            <span className="text-ink-6">•</span>
+            <a href="https://github.com/django-frog/ArchCraft" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:text-accent-hover hover:underline">
+              GitHub <ExternalLink size={10} />
+            </a>
+            <span className="text-ink-6">•</span>
+            <a href="https://www.linkedin.com/in/mohammad-hamdan-824963324/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:text-accent-hover hover:underline">
+              LinkedIn <ExternalLink size={10} />
+            </a>
+          </footer>
+        )}
 
         {!editorFocusMode && !readOnly && (
           <AdvisorDrawer
@@ -282,32 +298,6 @@ export default function App() {
             >
               <X size={13} />
             </button>
-          </div>
-        )}
-
-        {!editorFocusMode && !readOnly && (
-          <div className="fixed bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-line-strong/70 bg-surface/75 px-3 py-1.5 text-[10px] text-ink-4 shadow-lg backdrop-blur">
-            <span>
-              Built by <span className="font-medium text-ink-2">Mohammad Hamdan</span>
-            </span>
-            <span className="text-ink-6">•</span>
-            <a
-              href="https://github.com/django-frog/ArchCraft"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-accent hover:text-accent-hover hover:underline"
-            >
-              GitHub <ExternalLink size={10} />
-            </a>
-            <span className="text-ink-6">•</span>
-            <a
-              href="https://www.linkedin.com/in/mohammad-hamdan-824963324/"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-accent hover:text-accent-hover hover:underline"
-            >
-              LinkedIn <ExternalLink size={10} />
-            </a>
           </div>
         )}
 

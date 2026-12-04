@@ -39,51 +39,66 @@ function RuleForm({ sgId }: { sgId: string }) {
   };
 
   return (
-    <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg border border-line bg-surface-2/40 p-2 sm:grid-cols-5">
-      <select className={inputClass} value={direction} onChange={(e) => setDirection(e.target.value as SecurityRule['direction'])}>
-        <option value="inbound">Inbound</option>
-        <option value="outbound">Outbound</option>
-      </select>
-      <select className={inputClass} value={protocol} onChange={(e) => setProtocol(e.target.value as SecurityRule['protocol'])}>
-        <option value="TCP">TCP</option>
-        <option value="UDP">UDP</option>
-        <option value="ICMP">ICMP</option>
-        <option value="ALL">ALL</option>
-      </select>
-      <input className={inputClass} value={portRange} placeholder="Ports" onChange={(e) => setPortRange(e.target.value)} />
-      <div className="flex min-w-0 gap-1">
-        <select
-          className={`${inputClass} w-16 shrink-0`}
-          value={sourceKind}
-          aria-label="Source type"
-          onChange={(e) => setSourceKind(e.target.value as 'cidr' | 'sg')}
-        >
-          <option value="cidr">CIDR</option>
-          <option value="sg">SG</option>
-        </select>
-        {sourceKind === 'cidr' ? (
-          <input className={`${inputClass} min-w-0`} value={sourceOrDest} placeholder="Source / Target" onChange={(e) => setSourceOrDest(e.target.value)} />
-        ) : (
-          <select
-            className={`${inputClass} min-w-0`}
-            value={sourceSgId || referenceable[0]?.id || ''}
-            aria-label="Referenced security group"
-            onChange={(e) => setSourceSgId(e.target.value)}
-          >
-            {referenceable.map((sg) => (
-              <option key={sg.id} value={sg.id}>
-                {sg.name}
-              </option>
-            ))}
-            {referenceable.length === 0 && <option value="">No other groups</option>}
+    <div className="mt-3 space-y-2 rounded-lg border border-line bg-surface-2/40 p-3">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[7rem_6rem_8rem_1fr]">
+        <label className="space-y-1 text-[10px] text-ink-5">
+          Direction
+          <select className={inputClass} value={direction} onChange={(e) => setDirection(e.target.value as SecurityRule['direction'])}>
+            <option value="inbound">Inbound</option>
+            <option value="outbound">Outbound</option>
           </select>
-        )}
+        </label>
+        <label className="space-y-1 text-[10px] text-ink-5">
+          Protocol
+          <select className={inputClass} value={protocol} onChange={(e) => setProtocol(e.target.value as SecurityRule['protocol'])}>
+            <option value="TCP">TCP</option>
+            <option value="UDP">UDP</option>
+            <option value="ICMP">ICMP</option>
+            <option value="ALL">ALL</option>
+          </select>
+        </label>
+        <label className="space-y-1 text-[10px] text-ink-5">
+          Ports
+          <input className={inputClass} value={portRange} placeholder="443 or 1024-65535" onChange={(e) => setPortRange(e.target.value)} />
+        </label>
+        <div className="col-span-2 space-y-1 text-[10px] text-ink-5 sm:col-span-1">
+          <span>Source / Target</span>
+          <div className="flex gap-1.5">
+            <select
+              className={`${inputClass} !w-20 shrink-0`}
+              value={sourceKind}
+              aria-label="Source type"
+              onChange={(e) => setSourceKind(e.target.value as 'cidr' | 'sg')}
+            >
+              <option value="cidr">CIDR</option>
+              <option value="sg">SG</option>
+            </select>
+            {sourceKind === 'cidr' ? (
+              <input className={`${inputClass} min-w-0 flex-1`} value={sourceOrDest} placeholder="0.0.0.0/0" aria-label="CIDR" onChange={(e) => setSourceOrDest(e.target.value)} />
+            ) : (
+              <select
+                className={`${inputClass} min-w-0 flex-1`}
+                value={sourceSgId || referenceable[0]?.id || ''}
+                aria-label="Referenced security group"
+                onChange={(e) => setSourceSgId(e.target.value)}
+              >
+                {referenceable.map((sg) => (
+                  <option key={sg.id} value={sg.id}>
+                    {sg.name}
+                  </option>
+                ))}
+                {referenceable.length === 0 && <option value="">No other groups</option>}
+              </select>
+            )}
+          </div>
+        </div>
       </div>
-      <div className="flex gap-1 sm:col-span-1">
+      <div className="flex gap-2">
         <input
-          className={`${inputClass} min-w-0`}
+          className={`${inputClass} min-w-0 flex-1`}
           value={description}
-          placeholder="Description"
+          placeholder="Description (optional)"
+          aria-label="Rule description"
           onChange={(e) => setDescription(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') submit();
@@ -92,10 +107,9 @@ function RuleForm({ sgId }: { sgId: string }) {
         <button
           type="button"
           onClick={submit}
-          className="shrink-0 rounded-md bg-accent-strong px-2 text-xs font-medium text-white hover:bg-accent-hover"
-          aria-label="Add rule"
+          className="flex shrink-0 items-center gap-1 rounded-md bg-accent-strong px-3 text-xs font-medium text-white hover:bg-accent-hover"
         >
-          <Plus size={14} />
+          <Plus size={14} /> Add rule
         </button>
       </div>
     </div>
@@ -153,9 +167,10 @@ export default function SecurityGroupModal({ onClose }: { onClose: () => void })
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
           <div className="rounded-lg border border-line bg-surface-2/40 p-3">
             <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-4">Create Security Group</h3>
-            <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="grid gap-2 sm:grid-cols-[14rem_1fr_auto] sm:items-end">
               <input
                 className={inputClass}
+                aria-label="Security group name"
                 value={name}
                 placeholder="sg-name"
                 onChange={(event) => setName(event.target.value)}
@@ -164,9 +179,10 @@ export default function SecurityGroupModal({ onClose }: { onClose: () => void })
                 }}
               />
               <input
-                className={inputClass}
+                className={`${inputClass} min-w-0`}
+                aria-label="Security group description"
                 value={description}
-                placeholder="Description"
+                placeholder="Description (optional)"
                 onChange={(event) => setDescription(event.target.value)}
               />
               <button

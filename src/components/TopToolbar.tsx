@@ -16,7 +16,6 @@ import {
   Waypoints,
 } from 'lucide-react';
 import { AWS_REGIONS } from '../data/awsCatalog';
-import { formatSyncedAt } from '../data/pricingData';
 import { useArchitectureLint } from '../hooks/useArchitectureLint';
 import { useArchStore } from '../store/useArchStore';
 import { useUiStore } from '../store/useUiStore';
@@ -98,25 +97,24 @@ function ToolbarActions({
             ${monthlyCost.toFixed(2)}<span className="text-[9px] font-normal text-success/70">/mo</span>
             <span className="text-[10px] font-normal text-ink-4">${(monthlyCost * 12).toFixed(2)}/yr</span>
           </div>
-          <div className="mt-0.5 text-[9px] text-ink-5">
-            AWS Rates • Synced {formatSyncedAt(prices?.syncedAt)}
-          </div>
         </div>
       </div>
 
       <button
         type="button"
         onClick={onToggleFocus}
-        className="flex items-center gap-1.5 rounded-md border border-violet/40 bg-violet/10 px-3 py-2 text-xs text-violet-ink hover:border-violet/70 hover:bg-violet/20"
+        className="flex h-8 w-8 items-center justify-center rounded-md border border-line-strong bg-surface-2 text-ink-2 hover:border-accent/60 hover:bg-surface-3"
         title="Focus Mode: hide all panels for a clean screenshot (Esc to exit)"
+        aria-label="Focus Mode"
       >
-        <Scan size={14} /> Focus Mode
+        <Scan size={14} />
       </button>
 
       <button
         type="button"
         onClick={onOpenSecurityGroups}
-        className="flex items-center gap-1.5 rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-xs text-ink-2 hover:border-accent/60 hover:bg-surface-3"
+        className="flex h-8 items-center gap-1.5 rounded-md border border-line-strong bg-surface-2 px-2.5 text-xs text-ink-2 hover:border-accent/60 hover:bg-surface-3"
+        title="Manage security groups"
       >
         <ShieldCheck size={14} /> Security Groups
       </button>
@@ -124,19 +122,21 @@ function ToolbarActions({
       <button
         type="button"
         onClick={onOpenImport}
-        className="flex items-center gap-1.5 rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-xs text-ink-2 hover:border-accent/60 hover:bg-surface-3"
+        className="flex h-8 w-8 items-center justify-center rounded-md border border-line-strong bg-surface-2 text-ink-2 hover:border-accent/60 hover:bg-surface-3"
         title="Import a .archcraft.json project"
+        aria-label="Import"
       >
-        <Upload size={14} /> Import
+        <Upload size={14} />
       </button>
 
       <button
         type="button"
         onClick={onOpenShare}
-        className="flex items-center gap-1.5 rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-xs text-ink-2 hover:border-accent/60 hover:bg-surface-3"
+        className="flex h-8 w-8 items-center justify-center rounded-md border border-line-strong bg-surface-2 text-ink-2 hover:border-accent/60 hover:bg-surface-3"
         title="Copy a zero-backend share link for this architecture"
+        aria-label="Share"
       >
-        <Share2 size={14} /> Share
+        <Share2 size={14} />
       </button>
 
       <button
@@ -196,7 +196,7 @@ export default function TopToolbar(props: TopToolbarProps) {
         <input
           value={projectName}
           onChange={(event) => setProjectName(event.target.value)}
-          className="w-64 rounded-md border border-transparent bg-transparent px-2 py-1 text-xs font-medium text-ink-2 outline-none hover:border-line-strong focus:border-accent focus:bg-surface-2"
+          className="w-48 rounded-md border border-transparent bg-transparent px-2 py-1 text-xs font-medium text-ink-2 outline-none hover:border-line-strong focus:border-accent focus:bg-surface-2"
           aria-label="Project name"
         />
 

@@ -326,7 +326,7 @@ export default function ChallengePanel({ challengeId, onSelect, onClose }: Chall
   return (
     <aside
       aria-label="Design challenge"
-      className="flex min-h-0 w-[26rem] max-w-[40vw] shrink-0 flex-col border-l border-line bg-surface shadow-xl"
+      className="flex min-h-0 w-[24rem] max-w-[30vw] shrink-0 flex-col border-l border-line bg-surface shadow-xl"
     >
       {entry ? (
         <ActiveChallenge key={entry.id} entry={entry} onSelect={onSelect} onClose={onClose} />

@@ -69,7 +69,7 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
       key: 'targetService',
       label: 'Target Service',
       type: 'select',
-      options: ['s3', 'dynamodb', 'sqs', 'secretsmanager'],
+      options: ['s3', 'dynamodb', 'sqs', 'secretsmanager', 'ssm'],
     },
     { key: 'associatedRouteTableIds', label: 'Associated route tables (Gateway)', type: 'route-table-multi' },
     { key: 'azCount', label: 'Availability Zones (interfaces)', type: 'number', step: 1 },
@@ -125,6 +125,9 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
     { key: 's3TransferGb', label: 'S3 traffic (GB/mo)', type: 'number', onlyIfSet: true },
     { key: 'ddbTransferGb', label: 'DynamoDB traffic (GB/mo)', type: 'number', onlyIfSet: true },
     { key: 'internetGb', label: 'Internet egress via NAT (GB/mo)', type: 'number', onlyIfSet: true },
+    { key: 'sshPort22OpenToWorld', label: 'SSH port 22 open to 0.0.0.0/0', type: 'checkbox', onlyIfSet: true },
+    { key: 'ssmAgentManaged', label: 'Managed by Systems Manager (SSM)', type: 'checkbox', onlyIfSet: true },
+    { key: 'cloudWatchMonitoring', label: 'CloudWatch agent / detailed monitoring', type: 'checkbox', onlyIfSet: true },
     { key: 'cacheEnabled', label: 'Application uses a cache tier', type: 'checkbox', onlyIfSet: true },
     { key: 'readWriteRatio', label: 'Read:write ratio', type: 'text', onlyIfSet: true },
   ],
@@ -323,6 +326,23 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
       options: ['None', 'PublicReadGetObject (*)', 'CloudFront OAC only', 'Federated role only'],
     },
     { key: 'encryption', label: 'Encryption at Rest', type: 'select', options: ['none', 'SSE-S3', 'SSE-KMS'] },
+  ],
+  'customer-gateway': [
+    { key: 'onPremCidr', label: 'On-premises CIDR', type: 'text' },
+    { key: 'publicIp', label: 'Public IP of the router', type: 'text' },
+  ],
+  'vpn-gateway': [
+    { key: 'gatewayType', label: 'Gateway Type', type: 'select', options: ['Virtual Private Gateway', 'Transit Gateway'] },
+    { key: 'vpnConnected', label: 'Site-to-Site VPN connection active', type: 'checkbox' },
+    { key: 'ipsecEncrypted', label: 'IPsec tunnels (encrypted)', type: 'checkbox' },
+    { key: 'propagateRoutes', label: 'Route propagation enabled', type: 'checkbox' },
+    { key: 'dataTransferGb', label: 'Data transferred (GB/mo)', type: 'number' },
+  ],
+  cloudwatch: [
+    { key: 'alarmsEnabled', label: 'Alarms enabled', type: 'checkbox' },
+    { key: 'logAggregationEnabled', label: 'Log aggregation (CloudWatch Logs)', type: 'checkbox' },
+    { key: 'alarmCount', label: 'Alarms', type: 'number', step: 1, min: 0 },
+    { key: 'logIngestGb', label: 'Log ingestion (GB/mo)', type: 'number' },
   ],
   eventbridge: [
     { key: 'rules', label: 'Rules', type: 'number', step: 1, min: 0 },
@@ -660,7 +680,7 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
   const gatewayTargets = useMemo(
     () =>
       nodes
-        .filter((candidate) => ['igw', 'nat-gateway', 'vpc-peering'].includes(candidate.data.serviceType))
+        .filter((candidate) => ['igw', 'nat-gateway', 'vpc-peering', 'vpn-gateway'].includes(candidate.data.serviceType))
         .map((candidate) => candidate.id),
     [nodes]
   );

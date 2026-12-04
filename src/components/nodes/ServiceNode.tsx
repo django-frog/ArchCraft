@@ -2,6 +2,9 @@ import { memo, useMemo } from 'react';
 import { Handle, Position, useConnection, type NodeProps } from '@xyflow/react';
 import {
   Cable,
+  Gauge,
+  Router,
+  ShieldCheck,
   Cloud,
   Cpu,
   Fingerprint,
@@ -62,6 +65,9 @@ const SERVICE_ICONS: Record<AwsServiceType, LucideIcon> = {
   sns: RadioTower,
   sqs: MessageSquare,
   eventbridge: Cable,
+  'customer-gateway': Router,
+  'vpn-gateway': ShieldCheck,
+  cloudwatch: Gauge,
   'step-functions': Workflow,
   elasticache: Layers2,
   cloudfront: Cloud,

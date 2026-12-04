@@ -19,6 +19,9 @@ export type AwsServiceType =
   | 'sns'
   | 'sqs'
   | 'eventbridge'
+  | 'customer-gateway'
+  | 'vpn-gateway'
+  | 'cloudwatch'
   | 'step-functions'
   | 'elasticache'
   | 'cloudfront'
@@ -86,7 +89,7 @@ export interface AlbConfig {
 
 export interface VpceConfig {
   endpointType: 'Gateway (S3/DynamoDB)' | 'Interface (PrivateLink)';
-  targetService: 's3' | 'dynamodb' | 'sqs' | 'secretsmanager';
+  targetService: 's3' | 'dynamodb' | 'sqs' | 'secretsmanager' | 'ssm';
   /** Number of interface ENIs (one per AZ) for PrivateLink endpoints. */
   azCount: number;
   dataProcessedGb: number;

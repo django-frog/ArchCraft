@@ -908,6 +908,61 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
     getSpecSummary: (cfg) => `${cfg.topicType || 'Standard'} topic • ${cfg.publishesMillions ?? 0}M publishes/mo`,
   },
 
+  'customer-gateway': {
+    type: 'customer-gateway',
+    name: 'Customer Gateway (On-Prem Router)',
+    shortName: 'CGW',
+    category: 'Networking',
+    color: '#64748b',
+    defaultConfig: { onPremCidr: '172.16.0.0/16', publicIp: '203.0.113.10' },
+    calculateMonthlyCost: () => estimate([{ label: 'On-prem router (simulated, no AWS charge)', amount: 0 }]),
+    getSpecSummary: (cfg) => `${cfg.onPremCidr} • ${cfg.publicIp}`,
+  },
+
+  'vpn-gateway': {
+    type: 'vpn-gateway',
+    name: 'VPN Gateway (VGW / TGW)',
+    shortName: 'VPN GW',
+    category: 'Networking',
+    color: '#0ea5e9',
+    defaultConfig: {
+      gatewayType: 'Virtual Private Gateway',
+      vpnConnected: false,
+      ipsecEncrypted: false,
+      propagateRoutes: false,
+      dataTransferGb: 100,
+    },
+    calculateMonthlyCost: (cfg) => {
+      const items: Array<{ label: string; amount: number }> = [];
+      if (cfg.vpnConnected) items.push({ label: `Site-to-Site VPN connection (${HOURS_PER_MONTH} hrs × $0.05/hr)`, amount: HOURS_PER_MONTH * 0.05 });
+      if (cfg.gatewayType === 'Transit Gateway') {
+        items.push({ label: `Transit Gateway VPC attachment (${HOURS_PER_MONTH} hrs × $0.05/hr)`, amount: HOURS_PER_MONTH * 0.05 });
+        items.push({ label: `TGW data processed (${cfg.dataTransferGb ?? 0} GB × $0.02/GB)`, amount: Math.max(0, Number(cfg.dataTransferGb || 0)) * 0.02 });
+      }
+      return estimate(items.length ? items : [{ label: 'Virtual Private Gateway (no charge until a VPN connection exists)', amount: 0 }]);
+    },
+    getSpecSummary: (cfg) =>
+      `${cfg.gatewayType} • ${cfg.vpnConnected ? 'VPN up' : 'no VPN'}${cfg.ipsecEncrypted ? ' • IPsec' : ''}`,
+  },
+
+  cloudwatch: {
+    type: 'cloudwatch',
+    name: 'Amazon CloudWatch',
+    shortName: 'CloudWatch',
+    category: 'Integration & Edge',
+    color: '#f43f5e',
+    defaultConfig: { alarmsEnabled: false, logAggregationEnabled: false, alarmCount: 2, logIngestGb: 10 },
+    calculateMonthlyCost: (cfg) => {
+      const alarms = cfg.alarmsEnabled ? Math.max(0, Number(cfg.alarmCount || 0)) : 0;
+      const logs = cfg.logAggregationEnabled ? Math.max(0, Number(cfg.logIngestGb || 0)) : 0;
+      return estimate([
+        { label: `Standard alarms (${alarms} × $0.10)`, amount: alarms * 0.1 },
+        { label: `Log ingestion (${logs} GB × $0.50/GB)`, amount: logs * 0.5 },
+      ]);
+    },
+    getSpecSummary: (cfg) => `${cfg.alarmsEnabled ? `${cfg.alarmCount ?? 0} alarms` : 'no alarms'} • ${cfg.logAggregationEnabled ? 'logs on' : 'logs off'}`,
+  },
+
   eventbridge: {
     type: 'eventbridge',
     name: 'Amazon EventBridge Bus',

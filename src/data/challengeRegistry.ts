@@ -2,6 +2,7 @@ import type { AppEdge, AppNode } from '../store/useArchStore';
 import type { AwsPricesFile, SecurityGroup } from '../types/architecture';
 import { evaluateChallenge01, summarizeResilience } from '../utils/challenge01Evaluator';
 import { evaluateChallenge04 } from '../utils/challenge04Evaluator';
+import { evaluateChallenge08, summarizeOps } from '../utils/challenge08Evaluator';
 import { evaluateChallenge07, summarizeServerless } from '../utils/challenge07Evaluator';
 import { evaluateChallenge06 } from '../utils/challenge06Evaluator';
 import { evaluateChallenge05, summarizeSecurityPosture } from '../utils/challenge05Evaluator';
@@ -46,6 +47,13 @@ import {
   CHALLENGE_07_SYMPTOMS,
   createChallenge07Scenario,
 } from './challenge07';
+import {
+  CHALLENGE_08_GOALS,
+  CHALLENGE_08_HINTS,
+  CHALLENGE_08_METADATA,
+  CHALLENGE_08_SYMPTOMS,
+  createChallenge08Scenario,
+} from './challenge08';
 import { CHALLENGE_SAA_02, type ChallengeEvaluation } from './challenges';
 import {
   CHALLENGE_03_HINTS,
@@ -419,7 +427,56 @@ const challenge07: ChallengeEntry = {
   },
 };
 
-export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04, challenge05, challenge06, challenge07];
+const challenge08: ChallengeEntry = {
+  ...CHALLENGE_08_METADATA,
+  symptoms: [...CHALLENGE_08_SYMPTOMS],
+  goals: [...CHALLENGE_08_GOALS],
+  hints: [...CHALLENGE_08_HINTS],
+  createScenario: createChallenge08Scenario,
+  evaluate: ({ nodes, edges }) => evaluateChallenge08(nodes, edges),
+  debrief: [
+    { heading: 'Site-to-Site VPN and when to add Direct Connect', body: 'A Site-to-Site VPN builds two IPsec tunnels (one per AWS endpoint, for HA) between your customer gateway and a Virtual Private Gateway or Transit Gateway, over the public internet. It is quick and cheap to set up, encrypted, but bandwidth is capped around 1.25 Gbps per tunnel and latency varies. Direct Connect gives a dedicated, consistent private link but is not encrypted by default and takes weeks to provision. On the exam: fast and cheap is VPN, consistent throughput is Direct Connect, and the resilient answer is Direct Connect with a VPN as backup. Use a Transit Gateway to share one VPN across many VPCs, and keep the CIDRs non-overlapping.' },
+    { heading: 'Why Session Manager beats a public bastion', body: 'Session Manager opens a shell over HTTPS through the SSM service using the instance IAM role, so there is no inbound port 22, no public IP, no key pairs to rotate and no bastion to patch. Access is controlled by IAM, every session can be logged to CloudWatch Logs or S3 for audit, and with interface VPC endpoints for ssm, ssmmessages and ec2messages private instances need no internet path at all.' },
+    { heading: 'CloudWatch gives proactive detection', body: 'Default EC2 metrics miss memory and disk, so the CloudWatch agent publishes custom metrics and ships application logs to CloudWatch Logs. Alarms on those metrics (CPU, disk, error count via metric filters) notify SNS or trigger automated actions before users notice, and a single log group view across both AZs replaces SSH-and-tail debugging.' },
+  ],
+  solvedReview: {
+    title: 'Challenge Solved — Secure, Observable Hybrid Fleet',
+    subtitle: 'FleetWatch now reaches on-premises over an encrypted VPN, has zero open SSH ports and alerts before incidents.',
+    debriefHeading: 'SAA-C03 hybrid & operations debrief',
+    columns: { before: 'Before', after: 'After' },
+    metricsTitle: 'Operational posture',
+    comparison: [
+      { topic: 'Hybrid link', before: 'No tunnel: on-premises and the VPC cannot reach each other.', after: 'IPsec Site-to-Site VPN with routes for 172.16.0.0/16 in both private subnets.' },
+      { topic: 'Remote access', before: 'Public bastion with SSH open to 0.0.0.0/0.', after: 'Session Manager through an SSM VPC endpoint: no inbound ports, no public IPs.' },
+      { topic: 'Fleet management', before: 'Instances reached by hand over SSH.', after: 'Both telemetry nodes are SSM-managed with IAM roles and audit trails.' },
+      { topic: 'Visibility', before: 'Manual log checking, no alarms.', after: 'CloudWatch metrics, aggregated logs and alarms on the whole fleet.' },
+    ],
+    examTraps: [
+      { heading: 'VPN vs Direct Connect', body: 'Need it today, low cost, encrypted: Site-to-Site VPN. Need consistent high throughput or low latency: Direct Connect. Need both resilience and consistency: Direct Connect with VPN failover. Direct Connect alone is not encrypted.' },
+      { heading: 'Bastion or SSM?', body: 'Any question about secure shell access without opening port 22, key management or a jump host points to Systems Manager Session Manager. For private subnets add the ssm, ssmmessages and ec2messages interface endpoints (or a NAT).' },
+      { heading: 'Route propagation and overlapping CIDRs', body: 'A VPN needs routes in the subnet route tables, added by hand or by enabling route propagation from the virtual private gateway. Overlapping on-premises and VPC CIDRs cannot be routed over the VPN, so plan non-overlapping ranges up front.' },
+    ],
+    metrics: ({ before, after }) => {
+      const b = summarizeOps(before.nodes, before.edges);
+      const a = summarizeOps(after.nodes, after.edges);
+      return {
+        rows: [
+          ['Site-to-Site VPN', b.vpn, a.vpn],
+          ['Instances with SSH open to the world', String(b.sshExposed), String(a.sshExposed)],
+          ['Instances with public IPs', String(b.publicInstances), String(a.publicInstances)],
+          ['SSM-managed telemetry nodes (of 2)', String(b.ssm), String(a.ssm)],
+          ['CloudWatch-monitored nodes (of 2)', String(b.monitored), String(a.monitored)],
+          ['Alarms & log aggregation', b.observability, a.observability],
+        ],
+        notes: [],
+      };
+    },
+    costNarrative: (b, a) =>
+      `Hardening changes the monthly estimate by ${a >= b ? '+' : '−'}${formatUsd(Math.abs(a - b))}: the VPN connection (about $36/mo), the SSM interface endpoint and CloudWatch alarms/logs, offset by removing the bastion.`,
+  },
+};
+
+export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04, challenge05, challenge06, challenge07, challenge08];
 
 export const getChallenge = (id: string | null | undefined): ChallengeEntry | undefined =>
   CHALLENGES.find((challenge) => challenge.id === id);

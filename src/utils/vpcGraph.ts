@@ -61,11 +61,13 @@ export function routeTablesIn(vpcId: string, nodes: AppNode[]): RouteTableInfo[]
   return [...tables.values()];
 }
 
-export type RouteKind = 'igw' | 'nat' | 'local' | 'other';
+export type RouteKind = 'igw' | 'nat' | 'vpn' | 'local' | 'other';
 export interface ResolvedRoute {
   kind: RouteKind;
   /** The concrete NAT Gateway node, when the target names (or unambiguously implies) one. */
   nat?: AppNode;
+  /** The VPN gateway node, when the target names one. */
+  gateway?: AppNode;
 }
 
 export function resolveRouteTarget(target: string, vpcId: string | undefined, nodes: AppNode[]): ResolvedRoute {
@@ -74,6 +76,7 @@ export function resolveRouteTarget(target: string, vpcId: string | undefined, no
   const named = byId.get(target.trim());
   if (named?.data.serviceType === 'igw') return { kind: 'igw' };
   if (named?.data.serviceType === 'nat-gateway') return { kind: 'nat', nat: named };
+  if (named?.data.serviceType === 'vpn-gateway') return { kind: 'vpn', gateway: named };
   if (value === 'igw' || value.startsWith('igw-')) return { kind: 'igw' };
   if (value === 'local') return { kind: 'local' };
   if (value === 'nat-gw' || value.startsWith('nat-')) {

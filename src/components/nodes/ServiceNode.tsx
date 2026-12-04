@@ -1,6 +1,7 @@
 import { memo, useMemo } from 'react';
 import { Handle, Position, useConnection, type NodeProps } from '@xyflow/react';
 import {
+  Cable,
   Cloud,
   Cpu,
   Fingerprint,
@@ -25,6 +26,7 @@ import {
   UserCheck,
   Users,
   Waypoints,
+  Workflow,
   Zap,
   type LucideIcon,
 } from 'lucide-react';
@@ -59,6 +61,8 @@ const SERVICE_ICONS: Record<AwsServiceType, LucideIcon> = {
   s3: Cloud,
   sns: RadioTower,
   sqs: MessageSquare,
+  eventbridge: Cable,
+  'step-functions': Workflow,
   elasticache: Layers2,
   cloudfront: Cloud,
   dynamodb: Database,

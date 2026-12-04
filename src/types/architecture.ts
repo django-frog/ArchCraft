@@ -18,6 +18,8 @@ export type AwsServiceType =
   | 's3'
   | 'sns'
   | 'sqs'
+  | 'eventbridge'
+  | 'step-functions'
   | 'elasticache'
   | 'cloudfront'
   | 'dynamodb'

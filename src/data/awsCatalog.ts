@@ -545,6 +545,7 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
       ephemeralStorageMb: 512,
       requestsMillions: 5,
       avgDurationMs: 120,
+      idempotencyEnabled: false,
     },
     calculateMonthlyCost: (cfg, rates) => {
       const architecture = String(cfg.architecture || 'x86_64');
@@ -905,6 +906,51 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
       ]);
     },
     getSpecSummary: (cfg) => `${cfg.topicType || 'Standard'} topic • ${cfg.publishesMillions ?? 0}M publishes/mo`,
+  },
+
+  eventbridge: {
+    type: 'eventbridge',
+    name: 'Amazon EventBridge Bus',
+    shortName: 'EventBridge',
+    category: 'Integration & Edge',
+    color: '#e11d48',
+    defaultConfig: { eventsMillions: 5, rules: 1 },
+    calculateMonthlyCost: (cfg) => {
+      const events = Math.max(0, Number(cfg.eventsMillions || 0));
+      return estimate([{ label: `Custom events (${events.toFixed(2)}M × $1.00/1M; rules are free)`, amount: events }]);
+    },
+    getSpecSummary: (cfg) => `${cfg.rules ?? 1} rule(s) • ${cfg.eventsMillions ?? 0}M events/mo`,
+  },
+
+  'step-functions': {
+    type: 'step-functions',
+    name: 'AWS Step Functions',
+    shortName: 'Step Functions',
+    category: 'Integration & Edge',
+    color: '#d946ef',
+    defaultConfig: {
+      workflowType: 'STANDARD',
+      executionsMillions: 1,
+      statesPerExecution: 5,
+      avgDurationSec: 2,
+      retryPolicyEnabled: false,
+      catchFallbackEnabled: false,
+    },
+    calculateMonthlyCost: (cfg) => {
+      const executions = Math.max(0, Number(cfg.executionsMillions || 0));
+      if (String(cfg.workflowType) === 'EXPRESS') {
+        const gbSeconds = executions * 1_000_000 * Math.max(0, Number(cfg.avgDurationSec || 0)) * 0.064;
+        return estimate([
+          { label: `Express requests (${executions.toFixed(2)}M × $1.00/1M)`, amount: executions },
+          { label: `Express duration (${Math.round(gbSeconds).toLocaleString('en-US')} GB-s × $0.00001667)`, amount: gbSeconds * 0.00001667 },
+        ]);
+      }
+      const transitions = executions * 1_000_000 * Math.max(1, Number(cfg.statesPerExecution || 1));
+      const billable = Math.max(0, transitions - 4000);
+      return estimate([{ label: `Standard transitions (${transitions.toLocaleString('en-US')} − 4,000 free × $0.025/1K)`, amount: (billable / 1000) * 0.025 }]);
+    },
+    getSpecSummary: (cfg) =>
+      `${cfg.workflowType} • ${cfg.retryPolicyEnabled ? 'Retry' : 'no retry'} • ${cfg.catchFallbackEnabled ? 'Catch' : 'no catch'}`,
   },
 
   sqs: {

@@ -156,6 +156,8 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
     { key: 'ephemeralStorageMb', label: 'Ephemeral Storage (MB)', type: 'number', step: 64, min: 512, max: 10240 },
     { key: 'requestsMillions', label: 'Invocations (millions)', type: 'number' },
     { key: 'avgDurationMs', label: 'Avg Duration (ms)', type: 'number', step: 10 },
+    { key: 'idempotencyEnabled', label: 'Idempotency guard (dedupe key)', type: 'checkbox' },
+    { key: 'timeoutSec', label: 'Timeout (sec)', type: 'number', step: 1, onlyIfSet: true },
   ],
   api: [
     { key: 'avgLatencyMs', label: 'Avg Request Latency (ms)', type: 'number', step: 10 },
@@ -321,6 +323,18 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
       options: ['None', 'PublicReadGetObject (*)', 'CloudFront OAC only', 'Federated role only'],
     },
     { key: 'encryption', label: 'Encryption at Rest', type: 'select', options: ['none', 'SSE-S3', 'SSE-KMS'] },
+  ],
+  eventbridge: [
+    { key: 'rules', label: 'Rules', type: 'number', step: 1, min: 0 },
+    { key: 'eventsMillions', label: 'Custom events (millions/mo)', type: 'number' },
+  ],
+  'step-functions': [
+    { key: 'workflowType', label: 'Workflow Type', type: 'select', options: ['STANDARD', 'EXPRESS'] },
+    { key: 'retryPolicyEnabled', label: 'Retry policy on task states', type: 'checkbox' },
+    { key: 'catchFallbackEnabled', label: 'Catch / fallback transitions', type: 'checkbox' },
+    { key: 'executionsMillions', label: 'Executions (millions/mo)', type: 'number' },
+    { key: 'statesPerExecution', label: 'State transitions per execution', type: 'number', step: 1, min: 1 },
+    { key: 'avgDurationSec', label: 'Avg execution duration (sec)', type: 'number', step: 1 },
   ],
   sns: [
     { key: 'topicType', label: 'Topic Type', type: 'select', options: ['Standard', 'FIFO'] },

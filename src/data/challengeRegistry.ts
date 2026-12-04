@@ -2,6 +2,7 @@ import type { AppEdge, AppNode } from '../store/useArchStore';
 import type { AwsPricesFile, SecurityGroup } from '../types/architecture';
 import { evaluateChallenge01, summarizeResilience } from '../utils/challenge01Evaluator';
 import { evaluateChallenge04 } from '../utils/challenge04Evaluator';
+import { evaluateChallenge07, summarizeServerless } from '../utils/challenge07Evaluator';
 import { evaluateChallenge06 } from '../utils/challenge06Evaluator';
 import { evaluateChallenge05, summarizeSecurityPosture } from '../utils/challenge05Evaluator';
 import { formatUsd, priceOfOneNatGateway } from '../utils/challengeCost';
@@ -38,6 +39,13 @@ import {
   CHALLENGE_06_SYMPTOMS,
   createChallenge06Scenario,
 } from './challenge06';
+import {
+  CHALLENGE_07_GOALS,
+  CHALLENGE_07_HINTS,
+  CHALLENGE_07_METADATA,
+  CHALLENGE_07_SYMPTOMS,
+  createChallenge07Scenario,
+} from './challenge07';
 import { CHALLENGE_SAA_02, type ChallengeEvaluation } from './challenges';
 import {
   CHALLENGE_03_HINTS,
@@ -363,7 +371,55 @@ const challenge06: ChallengeEntry = {
   },
 };
 
-export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04, challenge05, challenge06];
+const challenge07: ChallengeEntry = {
+  ...CHALLENGE_07_METADATA,
+  symptoms: [...CHALLENGE_07_SYMPTOMS],
+  goals: [...CHALLENGE_07_GOALS],
+  hints: [...CHALLENGE_07_HINTS],
+  createScenario: createChallenge07Scenario,
+  evaluate: ({ nodes, edges }) => evaluateChallenge07(nodes, edges),
+  debrief: [
+    { heading: 'EventBridge + Step Functions beat a Lambda chain', body: 'A synchronous chain keeps every caller billed and blocked while the next function runs, and one failure takes down the whole call stack. EventBridge routes the order event to independent consumers by rule, and Step Functions makes each step an explicit state with its own Retry and Catch, so you see exactly where an order is and can compensate for a failed step.' },
+    { heading: 'Standard vs Express workflows', body: 'Standard: runs up to 1 year, exactly-once execution, history kept up to 90 days, billed per state transition: durable and auditable, the right choice for payments. Express: runs up to 5 minutes, very high start rate, at-least-once for async executions, billed by executions plus duration and memory: cheap for high-volume short work, but its steps must be idempotent.' },
+    { heading: 'Idempotency keys and DLQs are mandatory', body: 'SQS, EventBridge and Lambda async invocation are all at-least-once, and clients retry. Without an idempotency key (for example the order ID stored with a conditional write in DynamoDB) a duplicate delivery charges twice. A Dead-Letter Queue catches events that exhaust their retries so poison messages are preserved and alarmed on rather than silently dropped.' },
+  ],
+  solvedReview: {
+    title: 'Challenge Solved — Resilient Serverless Workflow',
+    subtitle: 'PayFlow now routes events through EventBridge, orchestrates fulfillment in Step Functions and survives duplicates and partial failures.',
+    debriefHeading: 'SAA-C03 serverless debrief',
+    columns: { before: 'Brittle', after: 'Resilient' },
+    metricsTitle: 'Workflow resilience',
+    comparison: [
+      { topic: 'Routing', before: 'ingest calls charge, charge calls reserve, reserve calls receipt synchronously.', after: 'Events flow through EventBridge to a state machine; producers know nothing about consumers.' },
+      { topic: 'State & errors', before: 'No visibility or rollback when step 2 fails after step 1 charged the card.', after: 'Step Functions tracks each state with Retry and Catch transitions.' },
+      { topic: 'Duplicates', before: 'A retried webhook charges the customer twice.', after: 'Idempotency guards on ingestion and payment make retries safe.' },
+      { topic: 'Failures', before: 'Exhausted retries disappear silently.', after: 'A Dead-Letter Queue keeps failed events for inspection and replay.' },
+    ],
+    examTraps: [
+      { heading: 'Standard or Express?', body: 'Long-running, auditable, exactly-once, human approval or payments: Standard. High-volume streaming/IoT ingestion, under 5 minutes, idempotent: Express.' },
+      { heading: 'Step Functions vs SQS vs SNS', body: 'SQS buffers and decouples; SNS fans out; EventBridge routes by content with SaaS and schema support; Step Functions coordinates multi-step logic with state, retries and branching.' },
+      { heading: 'Exactly-once is your job', body: 'Standard SQS and EventBridge deliver at least once. Make consumers idempotent (conditional writes, idempotency keys) instead of expecting the platform to deduplicate; FIFO queues dedupe only within a 5-minute window.' },
+    ],
+    metrics: ({ before, after }) => {
+      const b = summarizeServerless(before.nodes, before.edges);
+      const a = summarizeServerless(after.nodes, after.edges);
+      return {
+        rows: [
+          ['Direct Lambda-to-Lambda calls', String(b.chains), String(a.chains)],
+          ['Idempotent critical Lambdas (of 2)', String(b.idempotent), String(a.idempotent)],
+          ['Event bus', b.hasBus ? 'Yes' : 'No', a.hasBus ? 'Yes' : 'No'],
+          ['Orchestrator', b.orchestrator, a.orchestrator],
+          ['Dead-Letter Queues', String(b.dlqs), String(a.dlqs)],
+        ],
+        notes: [],
+      };
+    },
+    costNarrative: (b, a) =>
+      `The new services change the monthly estimate by ${a >= b ? '+' : '−'}${formatUsd(Math.abs(a - b))}: EventBridge events, Step Functions transitions and SQS requests are priced per use, a small price for removing duplicate charges and lost orders.`,
+  },
+};
+
+export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04, challenge05, challenge06, challenge07];
 
 export const getChallenge = (id: string | null | undefined): ChallengeEntry | undefined =>
   CHALLENGES.find((challenge) => challenge.id === id);

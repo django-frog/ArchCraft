@@ -3,8 +3,13 @@ import { Handle, Position, type NodeProps } from '@xyflow/react';
 import {
   Cloud,
   Cpu,
+  Fingerprint,
+  Flame,
   FolderTree,
+  KeyRound,
   Layers,
+  Lock,
+  Monitor,
   Database,
   Globe,
   HardDrive,
@@ -16,6 +21,9 @@ import {
   Server,
   Shield,
   ShieldAlert,
+  User,
+  UserCheck,
+  Users,
   Waypoints,
   Zap,
   type LucideIcon,
@@ -56,6 +64,14 @@ const SERVICE_ICONS: Record<AwsServiceType, LucideIcon> = {
   nacl: ShieldAlert,
   'onprem-host': Server,
   'vpc-peering': Network,
+  client: Monitor,
+  'iam-user': User,
+  'iam-role': UserCheck,
+  'cognito-user-pool': Users,
+  'cognito-identity-pool': Fingerprint,
+  waf: Flame,
+  'secrets-manager': KeyRound,
+  kms: Lock,
 };
 
 const HANDLES = [

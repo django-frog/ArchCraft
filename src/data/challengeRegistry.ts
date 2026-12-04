@@ -2,6 +2,7 @@ import type { AppEdge, AppNode } from '../store/useArchStore';
 import type { AwsPricesFile, SecurityGroup } from '../types/architecture';
 import { evaluateChallenge01, summarizeResilience } from '../utils/challenge01Evaluator';
 import { evaluateChallenge04 } from '../utils/challenge04Evaluator';
+import { evaluateChallenge05, summarizeSecurityPosture } from '../utils/challenge05Evaluator';
 import { formatUsd, priceOfOneNatGateway } from '../utils/challengeCost';
 import { analyzeNatTraffic } from '../utils/natTraffic';
 import { evaluateChallenge02 } from '../utils/challengeEvaluators';
@@ -22,6 +23,13 @@ import {
   CHALLENGE_04_SYMPTOMS,
   createChallenge04Scenario,
 } from './challenge04';
+import {
+  CHALLENGE_05_GOALS,
+  CHALLENGE_05_HINTS,
+  CHALLENGE_05_METADATA,
+  CHALLENGE_05_SYMPTOMS,
+  createChallenge05Scenario,
+} from './challenge05';
 import { CHALLENGE_SAA_02, type ChallengeEvaluation } from './challenges';
 import {
   CHALLENGE_03_HINTS,
@@ -244,7 +252,58 @@ const challenge04: ChallengeEntry = {
   },
 };
 
-export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04];
+const challenge05: ChallengeEntry = {
+  ...CHALLENGE_05_METADATA,
+  symptoms: [...CHALLENGE_05_SYMPTOMS],
+  goals: [...CHALLENGE_05_GOALS],
+  hints: [...CHALLENGE_05_HINTS],
+  createScenario: createChallenge05Scenario,
+  evaluate: ({ nodes, edges }) => evaluateChallenge05(nodes, edges),
+  debrief: [
+    { heading: 'User Pools vs Identity Pools', body: 'A Cognito User Pool is a user directory that authenticates people (password, MFA, social/OIDC/SAML) and returns JWTs. A Cognito Identity Pool takes a token from a User Pool or another IdP and authorises: it calls STS AssumeRoleWithWebIdentity and returns short-lived AWS credentials for an IAM role. "Sign users in" is a User Pool; "give users direct, temporary access to S3/DynamoDB" is an Identity Pool.' },
+    { heading: 'OAC + Block Public Access + WAF', body: 'With Block Public Access on and a bucket policy that only trusts the CloudFront distribution (Origin Access Control, which replaces the legacy OAI), nobody can bypass the CDN and hit S3 directly. AWS WAF on the distribution inspects every request at the edge for SQL injection, XSS, bad bots and rate floods, and CloudFront terminates TLS and absorbs volumetric traffic with Shield Standard.' },
+    { heading: 'Secrets Manager over hardcoding or Parameter Store', body: 'Secrets Manager stores the credential encrypted with KMS, hands it to the instance through its IAM role at runtime, and has built-in automatic rotation for RDS (a managed Lambda changes the password in both the secret and the database). Systems Manager Parameter Store can hold secrets too but has no native rotation, which is why "automatic rotation" in an exam question points to Secrets Manager.' },
+  ],
+  solvedReview: {
+    title: 'Challenge Solved — Zero-Trust Review Passed',
+    subtitle: 'MediaVault now uses federated temporary credentials, a protected edge, a private origin, and encrypted, rotated secrets.',
+    debriefHeading: 'SAA-C03 security debrief',
+    columns: { before: 'Before', after: 'After' },
+    metricsTitle: 'Security posture',
+    comparison: [
+      { topic: 'Identity', before: 'Static AKIA… keys with AdministratorAccess shipped to the client and server.', after: 'Cognito Identity Pool + STS: short-lived credentials for scoped roles; EC2 uses an instance profile.' },
+      { topic: 'Edge & origin', before: 'Public API on HTTP 80 and a public-read S3 bucket, no TLS edge, no WAF.', after: 'CloudFront with HTTPS and OAC plus AWS WAF in front; bucket private with Block Public Access.' },
+      { topic: 'Secrets', before: 'DB password in plaintext application config.', after: 'Secrets Manager with automatic rotation, read through the instance role.' },
+      { topic: 'Data at rest', before: 'S3 and RDS unencrypted.', after: 'Customer managed KMS key encrypts S3 (SSE-KMS) and RDS.' },
+    ],
+    examTraps: [
+      { heading: 'User Pool or Identity Pool?', body: 'Authentication (who are you, JWT) is the User Pool. Authorization to AWS resources (temporary STS credentials for an IAM role) is the Identity Pool. Mobile app needs to upload straight to S3: User Pool for sign-in plus Identity Pool for credentials.' },
+      { heading: 'Never ship IAM user keys', body: 'Any question that embeds access keys in an app, an AMI or source control is wrong. The fixes are IAM roles (instance profiles for EC2) and web identity federation for end users.' },
+      { heading: 'OAC, not a public bucket', body: 'To serve private S3 content through a CDN, use CloudFront with Origin Access Control and a bucket policy trusting only that distribution, with Block Public Access on. OAI is the legacy predecessor. Signed URLs or cookies handle per-user authorisation.' },
+      { heading: 'Rotation points to Secrets Manager', body: 'Automatic credential rotation with native RDS support is Secrets Manager. Parameter Store is cheaper for plain configuration but does not rotate on its own.' },
+    ],
+    metrics: ({ before, after }) => {
+      const b = summarizeSecurityPosture(before.nodes, before.edges);
+      const a = summarizeSecurityPosture(after.nodes, after.edges);
+      return {
+        rows: [
+          ['IAM users with static access keys', String(b.staticKeyUsers), String(a.staticKeyUsers)],
+          ['Admin-level principals', String(b.adminPrincipals), String(a.adminPrincipals)],
+          ['Publicly readable buckets', String(b.publicBuckets), String(a.publicBuckets)],
+          ['Unencrypted data stores', String(b.unencryptedStores), String(a.unencryptedStores)],
+          ['Hardcoded DB credentials', String(b.hardcodedSecrets), String(a.hardcodedSecrets)],
+          ['Directly exposed origins', String(b.exposedOrigins), String(a.exposedOrigins)],
+          ['Federated temporary credentials', b.federated ? 'Yes' : 'No', a.federated ? 'Yes' : 'No'],
+        ],
+        notes: [],
+      };
+    },
+    costNarrative: (b, a) =>
+      `Zero-trust adds ${a >= b ? '+' : '−'}${formatUsd(Math.abs(a - b))}/mo (WAF Web ACL and rules, KMS key, Secrets Manager, CloudFront). Cognito, IAM roles and STS credentials are free at this scale.`,
+  },
+};
+
+export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04, challenge05];
 
 export const getChallenge = (id: string | null | undefined): ChallengeEntry | undefined =>
   CHALLENGES.find((challenge) => challenge.id === id);

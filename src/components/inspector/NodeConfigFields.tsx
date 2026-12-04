@@ -75,6 +75,13 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
     { key: 'dataTransferOutGb', label: 'Data Transfer Out (GB)', type: 'number' },
     { key: 'requestsMillions', label: 'HTTPS Requests (millions)', type: 'number' },
     { key: 'wafEnabled', label: 'Enable AWS WAF', type: 'checkbox' },
+    {
+      key: 'viewerProtocolPolicy',
+      label: 'Viewer Protocol Policy',
+      type: 'select',
+      options: ['allow-all', 'redirect-to-https', 'https-only'],
+    },
+    { key: 'oacEnabled', label: 'Origin Access Control (OAC) for S3', type: 'checkbox' },
   ],
   ec2: [
     {
@@ -109,6 +116,8 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
     { key: 'rootVolumeGb', label: 'Root EBS Volume (GB, gp3)', type: 'number', step: 1 },
     { key: 'internetEgressGb', label: 'Internet Egress (GB/mo)', type: 'number' },
     { key: 'publicIp', label: 'Assign Public IP', type: 'checkbox' },
+    { key: 'hardcodedDbPassword', label: 'DB password hardcoded in app config', type: 'checkbox', onlyIfSet: true },
+    { key: 'iamRoleAttached', label: 'IAM instance profile attached', type: 'checkbox', onlyIfSet: true },
     { key: 's3TransferGb', label: 'S3 traffic (GB/mo)', type: 'number', onlyIfSet: true },
     { key: 'ddbTransferGb', label: 'DynamoDB traffic (GB/mo)', type: 'number', onlyIfSet: true },
     { key: 'internetGb', label: 'Internet egress via NAT (GB/mo)', type: 'number', onlyIfSet: true },
@@ -173,6 +182,7 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
       options: ['Single-AZ', 'Multi-AZ DB Instance (2x)', 'Multi-AZ DB Cluster (3x)'],
     },
     { key: 'publiclyAccessible', label: 'Publicly Accessible', type: 'checkbox' },
+    { key: 'encryptedAtRest', label: 'Encrypted at rest (KMS)', type: 'checkbox' },
     { key: 'subnetIds', label: 'DB subnet group (also in subnets)', type: 'subnet-multi' },
     { key: 'storageType', label: 'Storage Type', type: 'select', options: ['gp3', 'io2'] },
     { key: 'storageGb', label: 'Allocated Storage (GB)', type: 'number' },
@@ -199,6 +209,55 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
     { key: 'privateIp', label: 'Private IP', type: 'text' },
     { key: 'services', label: 'Services (comma-separated)', type: 'text' },
     { key: 'forwardsDnsFor', label: 'Forwards DNS For Domain', type: 'text' },
+  ],
+  client: [{ key: 'platform', label: 'Platform', type: 'text' }],
+  'iam-user': [
+    { key: 'hasStaticAccessKeys', label: 'Has static access keys (AKIA…)', type: 'checkbox' },
+    {
+      key: 'policy',
+      label: 'Attached Policy',
+      type: 'select',
+      options: ['AdministratorAccess', 'PowerUserAccess', 'ReadOnlyAccess', 'Scoped: user-prefixed S3 read/write'],
+    },
+  ],
+  'iam-role': [
+    {
+      key: 'roleType',
+      label: 'Role Type (trust policy)',
+      type: 'select',
+      options: ['Web Identity (Cognito)', 'EC2 Instance Profile', 'Service role'],
+    },
+    {
+      key: 'policy',
+      label: 'Permissions Policy',
+      type: 'select',
+      options: [
+        'AdministratorAccess',
+        'PowerUserAccess',
+        'ReadOnlyAccess',
+        'Scoped: user-prefixed S3 read/write',
+        'Scoped: Secrets Manager + KMS decrypt',
+      ],
+    },
+  ],
+  'cognito-user-pool': [
+    { key: 'monthlyActiveUsers', label: 'Monthly Active Users', type: 'number', step: 1000 },
+    { key: 'mfaRequired', label: 'Require MFA', type: 'checkbox' },
+  ],
+  'cognito-identity-pool': [{ key: 'allowUnauthenticated', label: 'Allow unauthenticated identities', type: 'checkbox' }],
+  waf: [
+    { key: 'managedRuleGroups', label: 'Managed Rule Groups', type: 'number', step: 1, min: 0 },
+    { key: 'rateBasedRule', label: 'Rate-based rule', type: 'checkbox' },
+    { key: 'requestsMillions', label: 'Requests inspected (millions/mo)', type: 'number' },
+  ],
+  'secrets-manager': [
+    { key: 'secretCount', label: 'Secrets', type: 'number', step: 1, min: 0 },
+    { key: 'autoRotation', label: 'Automatic rotation', type: 'checkbox' },
+    { key: 'rotationDays', label: 'Rotation interval (days)', type: 'number', step: 1, min: 1 },
+  ],
+  kms: [
+    { key: 'keyType', label: 'Key Type', type: 'select', options: ['Customer managed (CMK)', 'AWS managed'] },
+    { key: 'keyRotation', label: 'Automatic key rotation', type: 'checkbox' },
   ],
   'vpc-peering': [
     { key: 'requesterVpcId', label: 'Requester VPC ID', type: 'text' },
@@ -228,6 +287,14 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
     { key: 'putRequestsThousands', label: 'PUT Requests (thousands)', type: 'number' },
     { key: 'getRequestsThousands', label: 'GET/SELECT Requests (thousands)', type: 'number' },
     { key: 'internetEgressGb', label: 'Internet Egress (GB/mo)', type: 'number' },
+    { key: 'publicAccessBlock', label: 'Block Public Access', type: 'checkbox' },
+    {
+      key: 'bucketPolicy',
+      label: 'Bucket Policy',
+      type: 'select',
+      options: ['None', 'PublicReadGetObject (*)', 'CloudFront OAC only', 'Federated role only'],
+    },
+    { key: 'encryption', label: 'Encryption at Rest', type: 'select', options: ['none', 'SSE-S3', 'SSE-KMS'] },
   ],
   sns: [
     { key: 'topicType', label: 'Topic Type', type: 'select', options: ['Standard', 'FIFO'] },

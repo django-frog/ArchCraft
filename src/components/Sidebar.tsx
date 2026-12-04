@@ -7,6 +7,7 @@ import {
   Network,
   Plus,
   Search,
+  ShieldCheck,
   Sparkles,
   Waypoints,
   type LucideIcon,
@@ -23,6 +24,7 @@ const CATEGORY_ICONS: Record<ServiceCategory, LucideIcon> = {
   Database: Database,
   Storage: HardDrive,
   'Integration & Edge': Waypoints,
+  'Security & Identity': ShieldCheck,
 };
 
 const CATEGORY_ORDER: ServiceCategory[] = [
@@ -31,6 +33,7 @@ const CATEGORY_ORDER: ServiceCategory[] = [
   'Database',
   'Storage',
   'Integration & Edge',
+  'Security & Identity',
 ];
 
 const TEMPLATES: { key: 'three-tier' | 'serverless-event' | 'blank'; title: string; description: string }[] = [
@@ -54,6 +57,7 @@ export default function Sidebar() {
       Database: [],
       Storage: [],
       'Integration & Edge': [],
+      'Security & Identity': [],
     };
 
     (Object.keys(AWS_CATALOG) as AwsServiceType[]).forEach((type) => {

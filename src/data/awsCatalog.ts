@@ -198,6 +198,8 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
       dataTransferOutGb: 500,
       requestsMillions: 10,
       wafEnabled: false,
+      viewerProtocolPolicy: 'allow-all',
+      oacEnabled: false,
     },
     calculateMonthlyCost: (cfg, rates) => {
       const gb = Math.max(0, Number(cfg.dataTransferOutGb || 0) - 1000); // 1 TB free tier
@@ -358,6 +360,116 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
       `Standard • ${cfg.storageGb ?? 0} GB • ${Array.isArray(cfg.subnetIds) ? cfg.subnetIds.length : 0} extra mount target(s)`,
   },
 
+  client: {
+    type: 'client',
+    name: 'Client Application',
+    shortName: 'Client',
+    category: 'Integration & Edge',
+    color: '#64748b',
+    defaultConfig: { platform: 'Web + Mobile SPA' },
+    calculateMonthlyCost: () => estimate([{ label: 'Client application (runs on user devices, no AWS charge)', amount: 0 }]),
+    getSpecSummary: (cfg) => String(cfg.platform || 'Client'),
+  },
+
+  'iam-user': {
+    type: 'iam-user',
+    name: 'IAM User',
+    shortName: 'IAM User',
+    category: 'Security & Identity',
+    color: '#dc2626',
+    defaultConfig: { hasStaticAccessKeys: true, policy: 'AdministratorAccess' },
+    calculateMonthlyCost: () => estimate([{ label: 'IAM (no AWS charge)', amount: 0 }]),
+    getSpecSummary: (cfg) => `${cfg.hasStaticAccessKeys ? 'Static access keys' : 'No access keys'} • ${cfg.policy}`,
+  },
+
+  'iam-role': {
+    type: 'iam-role',
+    name: 'IAM Role',
+    shortName: 'Role',
+    category: 'Security & Identity',
+    color: '#16a34a',
+    defaultConfig: { roleType: 'Web Identity (Cognito)', policy: 'Scoped: user-prefixed S3 read/write' },
+    calculateMonthlyCost: () => estimate([{ label: 'IAM role + STS temporary credentials (no AWS charge)', amount: 0 }]),
+    getSpecSummary: (cfg) => `${cfg.roleType} • ${cfg.policy}`,
+  },
+
+  'cognito-user-pool': {
+    type: 'cognito-user-pool',
+    name: 'Cognito User Pool',
+    shortName: 'User Pool',
+    category: 'Security & Identity',
+    color: '#e11d48',
+    defaultConfig: { monthlyActiveUsers: 5000, mfaRequired: false },
+    calculateMonthlyCost: (cfg) => {
+      const billable = Math.max(0, Number(cfg.monthlyActiveUsers || 0) - 10000);
+      return estimate([{ label: `Monthly active users (${billable.toLocaleString('en-US')} after 10,000 free × $0.0150)`, amount: billable * 0.015 }]);
+    },
+    getSpecSummary: (cfg) => `${Number(cfg.monthlyActiveUsers || 0).toLocaleString('en-US')} MAU • authentication → JWTs`,
+  },
+
+  'cognito-identity-pool': {
+    type: 'cognito-identity-pool',
+    name: 'Cognito Identity Pool',
+    shortName: 'Identity Pool',
+    category: 'Security & Identity',
+    color: '#f43f5e',
+    defaultConfig: { allowUnauthenticated: false },
+    calculateMonthlyCost: () => estimate([{ label: 'Cognito Identity Pool (no charge; STS credentials are free)', amount: 0 }]),
+    getSpecSummary: (cfg) => `${cfg.allowUnauthenticated ? 'Unauthenticated allowed' : 'Authenticated only'} • JWT → STS credentials`,
+  },
+
+  waf: {
+    type: 'waf',
+    name: 'AWS WAF Web ACL',
+    shortName: 'WAF',
+    category: 'Security & Identity',
+    color: '#ea580c',
+    defaultConfig: { managedRuleGroups: 2, rateBasedRule: true, requestsMillions: 10 },
+    calculateMonthlyCost: (cfg) => {
+      const rules = Math.max(0, Number(cfg.managedRuleGroups || 0)) + (cfg.rateBasedRule ? 1 : 0);
+      const requests = Math.max(0, Number(cfg.requestsMillions || 0));
+      return estimate([
+        { label: 'Web ACL ($5.00/month)', amount: 5 },
+        { label: `Rules / rule groups (${rules} × $1.00/month)`, amount: rules },
+        { label: `Requests inspected (${requests}M × $0.60/1M)`, amount: requests * 0.6 },
+      ]);
+    },
+    getSpecSummary: (cfg) =>
+      `${cfg.managedRuleGroups ?? 0} managed groups${cfg.rateBasedRule ? ' + rate limit' : ''} • ${cfg.requestsMillions ?? 0}M req`,
+  },
+
+  'secrets-manager': {
+    type: 'secrets-manager',
+    name: 'AWS Secrets Manager',
+    shortName: 'Secrets',
+    category: 'Security & Identity',
+    color: '#7c3aed',
+    defaultConfig: { secretCount: 1, autoRotation: true, rotationDays: 30 },
+    calculateMonthlyCost: (cfg) => {
+      const secrets = Math.max(0, Number(cfg.secretCount || 0));
+      return estimate([{ label: `Secrets (${secrets} × $0.40/month)`, amount: secrets * 0.4 }]);
+    },
+    getSpecSummary: (cfg) =>
+      `${cfg.secretCount ?? 1} secret(s) • ${cfg.autoRotation ? `rotates every ${cfg.rotationDays ?? 30}d` : 'no rotation'}`,
+  },
+
+  kms: {
+    type: 'kms',
+    name: 'AWS KMS Key',
+    shortName: 'KMS',
+    category: 'Security & Identity',
+    color: '#0d9488',
+    defaultConfig: { keyType: 'Customer managed (CMK)', keyRotation: true },
+    calculateMonthlyCost: (cfg) =>
+      estimate([
+        {
+          label: String(cfg.keyType || '').startsWith('AWS managed') ? 'AWS managed key (no monthly charge)' : 'Customer managed key ($1.00/month)',
+          amount: String(cfg.keyType || '').startsWith('AWS managed') ? 0 : 1,
+        },
+      ]),
+    getSpecSummary: (cfg) => `${cfg.keyType}${cfg.keyRotation ? ' • annual rotation' : ''}`,
+  },
+
   api: {
     type: 'api',
     name: 'API / Ingestion Service',
@@ -483,6 +595,7 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
       storageGb: 100,
       backupRetentionGb: 100,
       publiclyAccessible: false,
+      encryptedAtRest: true,
       /** Extra subnet node IDs in the DB subnet group, in addition to the subnet it sits in. */
       subnetIds: [],
     },
@@ -664,6 +777,9 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
       putRequestsThousands: 100,
       getRequestsThousands: 500,
       internetEgressGb: 0,
+      publicAccessBlock: true,
+      bucketPolicy: 'None',
+      encryption: 'SSE-S3',
     },
     calculateMonthlyCost: (cfg, rates) => {
       const storageClass = String(cfg.storageClass || 'Standard');

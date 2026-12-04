@@ -22,7 +22,15 @@ export type AwsServiceType =
   | 'route53-resolver-endpoint'
   | 'nacl'
   | 'onprem-host'
-  | 'vpc-peering';
+  | 'vpc-peering'
+  | 'client'
+  | 'iam-user'
+  | 'iam-role'
+  | 'cognito-user-pool'
+  | 'cognito-identity-pool'
+  | 'waf'
+  | 'secrets-manager'
+  | 'kms';
 
 /** Semantics of a connection, used by the challenge evaluator and the inspector. */
 export type EdgeRelationship =
@@ -33,7 +41,13 @@ export type EdgeRelationship =
   | 'consume'
   | 'redrive';
 
-export type ServiceCategory = 'Networking' | 'Compute' | 'Database' | 'Storage' | 'Integration & Edge';
+export type ServiceCategory =
+  | 'Networking'
+  | 'Compute'
+  | 'Database'
+  | 'Storage'
+  | 'Integration & Edge'
+  | 'Security & Identity';
 
 export interface RouteTableEntry {
   destination: string;

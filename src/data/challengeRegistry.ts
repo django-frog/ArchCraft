@@ -121,6 +121,11 @@ const challenge03: ChallengeEntry = {
   goals: CHALLENGE_03_TARGET_REQUIREMENTS.map((req) => `${req.title}: ${req.body}`),
   hints: CHALLENGE_03_HINTS.map((hint) => ({ tier: `Tier ${hint.tier} · ${hint.title}`, text: hint.body })),
   createScenario: createChallenge03Scenario,
+  debrief: [
+    { heading: 'SNS + SQS fan-out isolates consumers', body: 'order-api now publishes one event to the SNS topic and returns immediately. SNS copies it into a dedicated SQS queue per consumer, so a slow invoice PDF job only grows its own queue: inventory locks and analytics keep draining at their own pace, and each consumer scales and fails independently.' },
+    { heading: 'Visibility timeout + maxReceiveCount + DLQ', body: 'SQS is at-least-once. A message is hidden for the visibility timeout while a worker processes it; if the timeout is shorter than processing time it reappears mid-work and a second worker duplicates it. Keep it at or above (ideally 2x) processing time. After maxReceiveCount failed receives the redrive policy moves the message to the DLQ, so a poison pill stops looping and is kept for inspection. Because duplicates can still happen, consumers must be idempotent.' },
+    { heading: 'Cost and operational benefit', body: 'A queue absorbs a flash-sale burst so workers are sized for average throughput instead of peak: you pay a few cents per million SNS/SQS requests rather than running synchronous compute 24/7 for the worst second. Queue depth also gives a natural autoscaling signal and a backlog you can replay after an outage.' },
+  ],
   evaluate: ({ nodes, edges }) => {
     const evaluation = evaluateChallenge03(nodes, edges);
     return {
@@ -130,7 +135,7 @@ const challenge03: ChallengeEntry = {
         id: check.id,
         label: check.title,
         passed: check.passed,
-        detail: check.passed ? check.detail : [check.detail, ...check.issues].join(' '),
+        detail: check.detail,
       })),
     };
   },

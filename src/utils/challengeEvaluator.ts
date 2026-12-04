@@ -98,6 +98,11 @@ function getPublishedTopicIds(nodesById: Map<string, AppNode>, edges: AppEdge[])
   return topicIds;
 }
 
+/** True when an edge joins the two nodes in either direction (SNS→SQS and SQS→worker are drawn either way). */
+function linked(a: string, b: string, edges: AppEdge[]): boolean {
+  return edges.some((edge) => (edge.source === a && edge.target === b) || (edge.source === b && edge.target === a));
+}
+
 function directWorkerEdges(edges: AppEdge[], workerSet: Set<string>): AppEdge[] {
   return edges.filter((edge) => edge.source === ORDER_API_ID && workerSet.has(edge.target));
 }
@@ -156,10 +161,9 @@ export function checkPerConsumerQueues(nodes: AppNode[], edges: AppEdge[]): Chal
       continue;
     }
 
-    const incomingQueues = edges
-      .filter((edge) => edge.target === workerId)
-      .map((edge) => nodesById.get(edge.source))
-      .filter((node): node is AppNode => isConsumerQueue(node));
+    const incomingQueues = nodes.filter(
+      (node): node is AppNode => isConsumerQueue(node) && linked(node.id, workerId, edges)
+    );
 
     if (incomingQueues.length === 0) {
       issues.push(`"${worker.data.label}" has no dedicated primary SQS queue feeding it.`);
@@ -167,12 +171,7 @@ export function checkPerConsumerQueues(nodes: AppNode[], edges: AppEdge[]): Chal
     }
 
     const subscribedQueue = incomingQueues.find((queue) =>
-      edges.some(
-        (edge) =>
-          edge.source === queue.id &&
-          publishedTopicIds.has(edge.target) &&
-          nodesById.get(edge.target)?.data.serviceType === 'sns'
-      )
+      [...publishedTopicIds].some((topicId) => linked(queue.id, topicId, edges))
     );
 
     if (!subscribedQueue) {
@@ -296,7 +295,6 @@ export function checkDeadLetterQueues(nodes: AppNode[], edges: AppEdge[]): Chall
 }
 
 export function checkVisibilityTimeoutSafety(nodes: AppNode[], edges: AppEdge[]): ChallengeCheck {
-  const nodesById = new Map(nodes.map((node) => [node.id, node]));
   const issues: string[] = [];
   const primaryQueues = nodes.filter(isConsumerQueue);
 
@@ -317,10 +315,9 @@ export function checkVisibilityTimeoutSafety(nodes: AppNode[], edges: AppEdge[])
       );
     }
 
-    const consumers = edges
-      .filter((edge) => edge.source === queue.id)
-      .map((edge) => nodesById.get(edge.target))
-      .filter((node): node is AppNode => isWorkerNode(node));
+    const consumers = nodes.filter(
+      (node): node is AppNode => isWorkerNode(node) && linked(queue.id, node.id, edges)
+    );
 
     if (consumers.length === 0) {
       issues.push(

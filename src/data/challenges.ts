@@ -88,7 +88,7 @@ export const CHALLENGE_SAA_02: ChallengeDefinition = {
   ],
   hints: [
     { tier: 'Tier 1', text: 'Fix peering route tables first. Layer 3 must work before DNS can cross the VPC peering connection: add 10.20.0.0/16 -> peering-onprem-aws on onprem-rt and 192.168.10.0/24 -> peering-onprem-aws on aws-priv-rt.' },
-    { tier: 'Tier 2', text: 'Add Multi-AZ Route 53 Resolver Endpoints. Inbound endpoint (on-prem -> AWS PHZ) must be in aws-priv-1a and aws-priv-1b (us-east-1a/us-east-1b). Outbound endpoint (AWS -> on-prem DNS) also needs 2 AZs and a forwarding rule for corp.corpgrid.internal to 192.168.10.50.' },
+    { tier: 'Tier 2', text: 'Add Multi-AZ Route 53 Resolver Endpoints. Inbound endpoint (on-prem -> AWS PHZ) must have ENIs in aws-priv-1a and aws-priv-1b (us-east-1a/us-east-1b): drop it in one subnet and tick the other under "ENIs in subnets". Attach a security group that allows TCP and UDP 53 from 192.168.10.0/24. Outbound endpoint (AWS -> on-prem DNS) also needs 2 AZs and a forwarding rule for corp.corpgrid.internal to 192.168.10.50.' },
     { tier: 'Tier 3', text: 'Fix stateless NACL return traffic and scope SGs. NACLs evaluate every packet direction independently: allow TCP/UDP 53 and ephemeral ports 1024-65535 inbound AND outbound for 192.168.10.0/24. Then tighten resolver/app Security Groups to the peer CIDR / resolver SGs instead of 0.0.0.0/0.' },
   ],
   initialSecurityGroups: [onPremSg, awsAppSg, resolverSg],
@@ -122,6 +122,7 @@ export const CHALLENGE_SAA_02: ChallengeDefinition = {
           az: 'us-east-1a',
           mapPublicIpOnLaunch: false,
           role: 'on-premises',
+          routeTableName: 'onprem-rt',
           routeTable: [
             { destination: '192.168.10.0/24', target: 'local' },
             // BROKEN: missing route to 10.20.0.0/16 via peering-onprem-aws
@@ -177,6 +178,7 @@ export const CHALLENGE_SAA_02: ChallengeDefinition = {
           cidr: '10.20.1.0/24',
           az: 'us-east-1a',
           mapPublicIpOnLaunch: false,
+          routeTableName: 'aws-priv-rt',
           routeTable: [
             { destination: '10.20.0.0/16', target: 'local' },
             // BROKEN: missing route to 192.168.10.0/24 via peering-onprem-aws
@@ -200,6 +202,7 @@ export const CHALLENGE_SAA_02: ChallengeDefinition = {
           cidr: '10.20.2.0/24',
           az: 'us-east-1b',
           mapPublicIpOnLaunch: false,
+          routeTableName: 'aws-priv-rt',
           routeTable: [
             { destination: '10.20.0.0/16', target: 'local' },
             // BROKEN: missing route to 192.168.10.0/24 via peering-onprem-aws
@@ -263,6 +266,8 @@ export const CHALLENGE_SAA_02: ChallengeDefinition = {
         config: {
           ...AWS_CATALOG.s3.defaultConfig,
           storageGb: 0,
+          putRequestsThousands: 0,
+          getRequestsThousands: 0,
           note: 'Private Hosted Zone representation',
           zoneName: 'aws.corpgrid.internal',
           associatedVpc: 'aws-app-vpc',

@@ -1,294 +1,325 @@
-import type { AppNode, AppEdge } from '../store/useArchStore';
-import type { SecurityGroup, NaclRule, ResolverForwardingRule } from '../types/architecture';
+import type { AppEdge, AppNode } from '../store/useArchStore';
+import type { NaclRule, ResolverForwardingRule, SecurityGroup, SecurityRule } from '../types/architecture';
 import type { ChallengeCheck, ChallengeEvaluation } from '../data/challenges';
+import { cidrsOverlap, parseCidr } from './cidrValidator';
 
-type Ctx = { nodes: AppNode[]; edges: AppEdge[]; securityGroups: SecurityGroup[] };
+/**
+ * Deterministic, pure evaluator for SAA-C03 Challenge 02 (hybrid DNS).
+ * It reads graph structure and resource metadata only; no coordinates, time or UI state.
+ */
 
-function getNode(nodes: AppNode[], id: string): AppNode | undefined {
-  return nodes.find((n) => n.id === id);
+export interface Challenge02Context {
+  nodes: AppNode[];
+  edges: AppEdge[];
+  securityGroups: SecurityGroup[];
 }
 
-function getConfig(node: AppNode | undefined): Record<string, any> {
-  return (node?.data.config as Record<string, any>) || {};
-}
+type Config = Record<string, any>;
 
-function norm(s: unknown): string {
-  return String(s ?? '').trim().toLowerCase();
-}
+const ONPREM_VPC = 'onprem-sim-vpc';
+const AWS_VPC = 'aws-app-vpc';
+const PEERING = 'peering-onprem-aws';
+const ONPREM_CIDR = '192.168.10.0/24';
+const AWS_CIDR = '10.20.0.0/16';
+const DNS_HOST = '192.168.10.50';
+const FORWARDED_DOMAIN = 'corp.corpgrid.internal';
+const NACL_SUBNET = 'aws-priv-1a';
+const OPEN_CIDRS = new Set(['0.0.0.0/0', '::/0']);
 
-function asStringArray(v: unknown): string[] {
-  if (Array.isArray(v)) return v.map((x) => String(x).trim()).filter(Boolean);
-  if (typeof v === 'string') return v.split(',').map((x) => x.trim()).filter(Boolean);
-  return [];
-}
+const cfg = (node: AppNode | undefined): Config => (node?.data.config as Config | undefined) ?? {};
+const norm = (value: unknown) => String(value ?? '').trim().toLowerCase();
+const strList = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value.map((v) => String(v).trim()).filter(Boolean)
+    : typeof value === 'string'
+      ? value.split(',').map((v) => v.trim()).filter(Boolean)
+      : [];
 
-function isDnsPort(port: string): boolean {
-  const p = String(port).trim().toLowerCase();
-  return p === '53' || p === '53-53';
-}
-function isEphemeralPort(port: string): boolean {
-  const p = String(port).trim().replace(/\s/g, '');
-  return p === '1024-65535' || p === '1025-65535' || p === '32768-65535';
-}
-function isAllPort(port: string): boolean {
-  const p = String(port).trim().toUpperCase();
-  return p === 'ALL' || p === '*' || p === '0-65535';
-}
-
-function ruleProtocolMatches(ruleProto: string, expected: 'TCP' | 'UDP'): boolean {
-  const p = String(ruleProto).toUpperCase();
-  if (p === 'ALL' || p === 'TCP/UDP' || p === '-1') return true;
-  return p === expected;
-}
-
-function naclHasAllow(rules: NaclRule[], direction: 'inbound' | 'outbound', cidrNeedle: string, portNeedle: 'dns' | 'ephemeral'): boolean {
-  return rules.some((r) => {
-    if (r.direction !== direction) return false;
-    if (String(r.action).toUpperCase() !== 'ALLOW') return false;
-    const cidr = String(r.cidr || '');
-    const cidrOk = cidr === cidrNeedle || cidr === '0.0.0.0/0' || (cidrNeedle === '192.168.10.0/24' && (cidr === '192.168.10.0/24' || cidr === '192.168.10.0/24'));
-    if (!cidrOk) return false;
-    const port = String(r.portRange || '');
-    const portOk = portNeedle === 'dns' ? (isDnsPort(port) || isAllPort(port)) : (isEphemeralPort(port) || isAllPort(port));
-    if (!portOk) return false;
-    // For DNS we need TCP/UDP coverage; for ephemeral also TCP/UDP/ALL acceptable
-    if (portNeedle === 'dns') return ruleProtocolMatches(String(r.protocol), 'TCP') || ruleProtocolMatches(String(r.protocol), 'UDP');
-    return ruleProtocolMatches(String(r.protocol), 'TCP') || ruleProtocolMatches(String(r.protocol), 'UDP');
-  });
-}
-
-function naclDeniesCidr(rules: NaclRule[], direction: 'inbound' | 'outbound', cidr: string): boolean {
-  // returns true if there is an explicit deny for the cidr or 0.0.0.0/0 that would block (and no allow before it - we don't have rule numbers, so treat any deny-all as risky only if no allow exists)
-  // For this challenge we consider it bad if there's an ALLOW? No. "and does not block required cross-VPC traffic between 192.168.10.0/24 and 10.20.0.0/16"
-  // We'll flag explicit DENY for 192.168.10.0/24/10.20.0.0/16 or a DENY ALL 0.0.0.0/0 without a matching allow for that specific port/proto case is hard. 
-  // Simpler: ensure there is no DENY rule whose CIDR is the exact peer CIDR.
-  return rules.some((r) => r.direction === direction && String(r.action).toUpperCase() === 'DENY' && String(r.cidr) === cidr);
-}
-
-function hasRoute(node: AppNode | undefined, destination: string, targetIncludes: string): boolean {
-  const routes = Array.isArray(getConfig(node).routeTable) ? getConfig(node).routeTable : [];
-  return routes.some((r: any) => norm(r?.destination) === norm(destination) && norm(r?.target).includes(norm(targetIncludes)));
-}
-
-function getResolverNodes(nodes: AppNode[], direction: 'inbound' | 'outbound'): AppNode[] {
-  return nodes.filter((n) => n.data.serviceType === 'route53-resolver-endpoint' && norm(getConfig(n).direction) === direction);
-}
-
-function getNodeAz(nodes: AppNode[], nodeId: string): string {
-  const n = getNode(nodes, nodeId);
-  if (!n) return '';
-  const az = String(getConfig(n).az || '');
-  if (az) return az;
-  // maybe subnet name encodes az
-  if (nodeId.includes('1a') || norm(n.data.label).includes('1a')) return 'us-east-1a';
-  if (nodeId.includes('1b') || norm(n.data.label).includes('1b')) return 'us-east-1b';
-  return '';
-}
-
-function resolverCoversMultiAz(node: AppNode, nodes: AppNode[]): { ok: boolean; azs: string[]; subnets: string[] } {
-  const cfg = getConfig(node);
-  const subnetIds = asStringArray(cfg.subnetIds);
-  const azsDirect = asStringArray(cfg.azs);
-  const subnetAzs = subnetIds.map((id) => getNodeAz(nodes, id) || id);
-  const allAzs = [...azsDirect, ...subnetAzs].map((a) => {
-    const v = norm(a);
-    if (v === 'aws-priv-1a' || v.includes('1a')) return 'us-east-1a';
-    if (v === 'aws-priv-1b' || v.includes('1b')) return 'us-east-1b';
-    return a;
-  });
-  const uniqueAzs = Array.from(new Set(allAzs.filter(Boolean)));
-  const has1a = uniqueAzs.some((a) => norm(a).includes('us-east-1a') || norm(a) === 'aws-priv-1a');
-  const has1b = uniqueAzs.some((a) => norm(a).includes('us-east-1b') || norm(a) === 'aws-priv-1b');
-  const hasSub1a = subnetIds.some((s) => norm(s) === 'aws-priv-1a');
-  const hasSub1b = subnetIds.some((s) => norm(s) === 'aws-priv-1b');
-  const ok = (has1a && has1b) || (hasSub1a && hasSub1b) || uniqueAzs.length >= 2;
-  return { ok, azs: uniqueAzs, subnets: subnetIds };
-}
-
-function resolverAllowsOnPremDns(node: AppNode, securityGroups: SecurityGroup[]): boolean {
-  const cfg = getConfig(node);
-  const cidr = String(cfg.allowedSourceCidr || '').trim();
-  if (cidr === '192.168.10.0/24' || cidr === '192.168.10.0/0' || cidr === '10.20.0.0/16') {
-    // allowedSourceCidr is informational; accept 192.168.10.0/24
-    if (cidr === '192.168.10.0/24') return true;
+function ancestors(node: AppNode, byId: Map<string, AppNode>): AppNode[] {
+  const chain: AppNode[] = [];
+  const seen = new Set<string>([node.id]);
+  let cursor = node.parentId ? byId.get(node.parentId) : undefined;
+  while (cursor && !seen.has(cursor.id)) {
+    chain.push(cursor);
+    seen.add(cursor.id);
+    cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined;
   }
-  // Also accept if attached SG allows DNS from on-prem CIDR
-  const sgIds = Array.isArray(node.data.securityGroupIds) ? node.data.securityGroupIds : [];
-  const sgs = securityGroups.filter((s) => sgIds.includes(s.id));
-  const hasTcp = sgs.some((sg) => sg.rules.some((r) => r.direction === 'inbound' && (r.protocol === 'TCP' || r.protocol === 'ALL') && isDnsPort(r.portRange) && (r.sourceOrDest === '192.168.10.0/24' || r.sourceOrDest === 'sg-onprem-dns')));
-  const hasUdp = sgs.some((sg) => sg.rules.some((r) => r.direction === 'inbound' && (r.protocol === 'UDP' || r.protocol === 'ALL') && isDnsPort(r.portRange) && (r.sourceOrDest === '192.168.10.0/24' || r.sourceOrDest === 'sg-onprem-dns')));
-  const cidrOk = cidr === '192.168.10.0/24';
-  return cidrOk || (hasTcp && hasUdp);
+  return chain;
 }
 
-export function evaluateChallenge02({ nodes, edges, securityGroups }: Ctx): ChallengeEvaluation {
-  void edges;
-  const checks: ChallengeCheck[] = [];
+const subnetsIn = (vpcId: string, nodes: AppNode[]): AppNode[] => {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  return nodes.filter(
+    (n) => n.data.serviceType === 'subnet' && ancestors(n, byId).some((p) => p.id === vpcId && p.data.serviceType === 'vpc')
+  );
+};
 
-  // 1) Peering routes
-  const onprem = getNode(nodes, 'onprem-subnet-a') || getNode(nodes, 'onprem-rt') || getNode(nodes, 'onprem-sim-vpc');
-  const aws1a = getNode(nodes, 'aws-priv-1a');
-  const aws1b = getNode(nodes, 'aws-priv-1b');
-  const onpremRouteOk = hasRoute(onprem, '10.20.0.0/16', 'peering-onprem-aws');
-  const aws1aRouteOk = hasRoute(aws1a, '192.168.10.0/24', 'peering-onprem-aws');
-  const aws1bRouteOk = hasRoute(aws1b, '192.168.10.0/24', 'peering-onprem-aws');
-  const peeringNode = getNode(nodes, 'peering-onprem-aws');
-  const peeringActive = norm(getConfig(peeringNode).status) === 'active' || !!peeringNode;
-  checks.push({
-    id: 'peering-routes',
-    label: 'Bidirectional peering routes configured (10.20.0.0/16 and 192.168.10.0/24 via peering-onprem-aws).',
-    passed: onpremRouteOk && aws1aRouteOk && aws1bRouteOk && peeringActive,
-    detail: [
-      onpremRouteOk ? '✅ onprem-subnet-a has 10.20.0.0/16 -> peering-onprem-aws' : '❌ onprem-subnet-a missing 10.20.0.0/16 -> peering-onprem-aws',
-      aws1aRouteOk ? '✅ aws-priv-1a has 192.168.10.0/24 -> peering-onprem-aws' : '❌ aws-priv-1a missing 192.168.10.0/24 -> peering-onprem-aws',
-      aws1bRouteOk ? '✅ aws-priv-1b has 192.168.10.0/24 -> peering-onprem-aws' : '❌ aws-priv-1b missing 192.168.10.0/24 -> peering-onprem-aws',
-    ].join(' '),
-  });
+/** True when `outer` fully contains `inner` (equal ranges count). */
+function cidrContains(outer: string, inner: string): boolean {
+  const a = parseCidr(outer);
+  const b = parseCidr(inner);
+  if (!a || !b) return false;
+  return a.networkValue <= b.networkValue && a.broadcastValue >= b.broadcastValue;
+}
 
-  // 2) Inbound resolver multi-AZ
-  const inboundResolvers = getResolverNodes(nodes, 'inbound');
-  const inboundOk = inboundResolvers.some((r) => {
-    const cov = resolverCoversMultiAz(r, nodes);
-    const dnsOk = resolverAllowsOnPremDns(r, securityGroups);
-    return cov.ok && dnsOk;
-  });
-  const inboundDetail = inboundResolvers.length === 0
-    ? '❌ No inbound Route 53 Resolver endpoint found. Add a route53-resolver-endpoint node with direction "inbound".'
-    : inboundResolvers.map((r) => {
-        const cov = resolverCoversMultiAz(r, nodes);
-        const dnsOk = resolverAllowsOnPremDns(r, securityGroups);
-        return `${r.data.label}: ${cov.ok ? '✅ Multi-AZ' : '❌ Not Multi-AZ'} (${cov.azs.join(', ') || cov.subnets.join(', ') || 'no placement'}), ${dnsOk ? '✅ allows DNS from 192.168.10.0/24' : '❌ does not allow DNS from 192.168.10.0/24 (set allowedSourceCidr or SG)'}`;
-      }).join(' | ');
-  checks.push({
-    id: 'inbound-resolver-multiaz',
-    label: 'Route 53 Inbound Resolver placed across >= 2 AZs in aws-app-vpc with DNS port 53 allowed from 192.168.10.0/24.',
-    passed: inboundOk,
-    detail: inboundDetail,
-  });
+function parsePorts(range: string): Array<[number, number]> {
+  const text = range.trim().toUpperCase();
+  if (text === 'ALL' || text === '*' || text === '') return [[0, 65535]];
+  const out: Array<[number, number]> = [];
+  for (const part of text.split(',')) {
+    const [lo, hi] = part.split('-').map((v) => v.trim());
+    if (!/^\d+$/.test(lo ?? '')) continue;
+    out.push([Number(lo), /^\d+$/.test(hi ?? '') ? Number(hi) : Number(lo)]);
+  }
+  return out;
+}
 
-  // 3) Outbound resolver + forwarding rule
-  const outboundResolvers = getResolverNodes(nodes, 'outbound');
-  const outboundOk = outboundResolvers.some((r) => {
-    const cov = resolverCoversMultiAz(r, nodes);
-    const rules = normalizeForwardingRules(getConfig(r).forwardingRules);
-    const ruleOk = rules.some((fr) => norm(fr.domainName).replace(/\.$/, '') === 'corp.corpgrid.internal' && asStringArray(fr.targetIps).some((ip) => ip.trim() === '192.168.10.50'));
-    return cov.ok && ruleOk;
-  });
-  const outboundDetail = outboundResolvers.length === 0
-    ? '❌ No outbound Route 53 Resolver endpoint found. Add a route53-resolver-endpoint node with direction "outbound" and a forwarding rule.'
-    : outboundResolvers.map((r) => {
-        const cov = resolverCoversMultiAz(r, nodes);
-        const rules = normalizeForwardingRules(getConfig(r).forwardingRules);
-        const ruleOk = rules.some((fr) => norm(fr.domainName).replace(/\.$/, '') === 'corp.corpgrid.internal' && asStringArray(fr.targetIps).some((ip) => ip.trim() === '192.168.10.50'));
-        const ruleText = rules.length ? rules.map((fr) => `${fr.domainName} -> ${fr.targetIps}`).join('; ') : 'no rules';
-        return `${r.data.label}: ${cov.ok ? '✅ Multi-AZ' : '❌ Not Multi-AZ'} (${cov.azs.join(', ') || cov.subnets.join(', ') || 'no placement'}), ${ruleOk ? '✅ forwarding rule present' : '❌ missing forwarding rule corp.corpgrid.internal -> 192.168.10.50'} (${ruleText})`;
-      }).join(' | ');
-  checks.push({
-    id: 'outbound-resolver-rule',
-    label: 'Route 53 Outbound Resolver placed across >= 2 AZs in aws-app-vpc with forwarding rule corp.corpgrid.internal -> 192.168.10.50.',
-    passed: outboundOk,
-    detail: outboundDetail,
-  });
+const portsCover = (range: string, lo: number, hi: number) =>
+  parsePorts(range).some(([a, b]) => a <= lo && b >= hi);
 
-  // 4) NACL ephemeral + DNS
-  const naclNode = nodes.find((n) => n.data.serviceType === 'nacl' && (n.id === 'restricted-nacl' || norm(getConfig(n).attachedSubnetId) === 'aws-priv-1a' || norm(n.data.label).includes('restricted')));
-  const naclRules = normalizeNaclRules(getConfig(naclNode).rules);
-  const naclDnsIn = naclHasAllow(naclRules, 'inbound', '192.168.10.0/24', 'dns');
-  const naclDnsOut = naclHasAllow(naclRules, 'outbound', '192.168.10.0/24', 'dns');
-  const naclEphIn = naclHasAllow(naclRules, 'inbound', '192.168.10.0/24', 'ephemeral');
-  const naclEphOut = naclHasAllow(naclRules, 'outbound', '192.168.10.0/24', 'ephemeral');
-  const blocksPeer = naclDeniesCidr(naclRules, 'inbound', '192.168.10.0/24') || naclDeniesCidr(naclRules, 'outbound', '192.168.10.0/24');
-  const naclOk = !!naclNode && naclDnsIn && naclDnsOut && naclEphIn && naclEphOut && !blocksPeer;
-  checks.push({
-    id: 'nacl-ephemeral-dns',
-    label: 'NACL allows inbound and outbound DNS (port 53) plus ephemeral ports (1024-65535) for 192.168.10.0/24.',
-    passed: naclOk,
-    detail: !naclNode
-      ? '❌ No restricted NACL node found (expected restricted-nacl attached to aws-priv-1a).'
-      : [
-          naclDnsIn ? '✅ inbound DNS 53 allowed' : '❌ missing inbound DNS 53 ALLOW for 192.168.10.0/24',
-          naclDnsOut ? '✅ outbound DNS 53 allowed' : '❌ missing outbound DNS 53 ALLOW for 192.168.10.0/24',
-          naclEphIn ? '✅ inbound ephemeral 1024-65535 allowed' : '❌ missing inbound ephemeral 1024-65535 ALLOW for 192.168.10.0/24',
-          naclEphOut ? '✅ outbound ephemeral 1024-65535 allowed' : '❌ missing outbound ephemeral 1024-65535 ALLOW for 192.168.10.0/24',
-          blocksPeer ? '❌ explicit DENY rule blocks 192.168.10.0/24' : '✅ no explicit DENY for 192.168.10.0/24',
-        ].join(' '),
-  });
+/** Whether a protocol field (SG: TCP/UDP/ICMP/ALL, NACL adds TCP/UDP) covers `proto`. */
+function protocolCovers(protocol: string, proto: 'TCP' | 'UDP'): boolean {
+  const p = protocol.trim().toUpperCase();
+  return p === 'ALL' || p === '-1' || p === 'TCP/UDP' || p === proto;
+}
 
-  // 5) Scoped SGs
-  const resolverSg = securityGroups.find((sg) => sg.id === 'sg-r53-resolver' || norm(sg.name).includes('resolver'));
-  const appSg = securityGroups.find((sg) => sg.id === 'sg-aws-app' || norm(sg.name).includes('aws-app'));
-  const onpremSg = securityGroups.find((sg) => sg.id === 'sg-onprem-dns' || norm(sg.name).includes('onprem'));
-  const sgFindings: string[] = [];
-  const sgOpenProblems: string[] = [];
+function result(id: string, label: string, findings: Array<[boolean, string]>): ChallengeCheck {
+  return { id, label, passed: findings.every(([ok]) => ok), detail: findings.map(([ok, text]) => `${ok ? '✅' : '❌'} ${text}`).join(' ') };
+}
 
-  const checkSg = (name: string, sg: SecurityGroup | undefined, required: 'dns' | 'app' | 'onprem') => {
-    if (!sg) { sgOpenProblems.push(`${name} missing`); sgFindings.push(`❌ ${name} not found`); return; }
-    const hasOpenInbound = sg.rules.some((r) => r.direction === 'inbound' && r.sourceOrDest === '0.0.0.0/0');
-    const hasOpenOutbound = sg.rules.some((r) => r.direction === 'outbound' && r.sourceOrDest === '0.0.0.0/0' && (isDnsPort(r.portRange) || r.portRange === 'ALL' || r.protocol === 'ALL'));
-    const dnsInboundOk = sg.rules.some((r) => r.direction === 'inbound' && (r.protocol === 'TCP' || r.protocol === 'ALL') && (isDnsPort(r.portRange) || isAllPort(r.portRange)) && r.sourceOrDest !== '0.0.0.0/0');
-    const dnsUdpInboundOk = sg.rules.some((r) => r.direction === 'inbound' && (r.protocol === 'UDP' || r.protocol === 'ALL') && (isDnsPort(r.portRange) || isAllPort(r.portRange)) && r.sourceOrDest !== '0.0.0.0/0');
-    if (required === 'dns') {
-      if (hasOpenInbound) sgOpenProblems.push(`${name} has inbound 0.0.0.0/0`);
-      if (hasOpenOutbound) sgOpenProblems.push(`${name} has outbound 0.0.0.0/0`);
-      if (!dnsInboundOk || !dnsUdpInboundOk) sgOpenProblems.push(`${name} missing scoped DNS TCP/UDP inbound rule`);
-      sgFindings.push(`${!hasOpenInbound && !hasOpenOutbound && dnsInboundOk && dnsUdpInboundOk ? '✅' : '❌'} ${name} scoped for DNS (no 0.0.0.0/0, TCP/UDP 53 scoped)`);
-      return;
+// ------------------------------------------------------------- 1. peering routes
+
+function routeVia(subnet: AppNode, destination: string): boolean {
+  const routes: Config[] = Array.isArray(cfg(subnet).routeTable) ? cfg(subnet).routeTable : [];
+  return routes.some((r) => norm(r?.destination) === destination && norm(r?.target) === PEERING);
+}
+
+export function checkPeeringRoutes({ nodes }: Challenge02Context): ChallengeCheck {
+  const peering = nodes.find((n) => n.id === PEERING && n.data.serviceType === 'vpc-peering');
+  const findings: Array<[boolean, string]> = [];
+  const ends = [cfg(peering).requesterVpcId, cfg(peering).accepterVpcId];
+  const peeringOk =
+    !!peering && norm(cfg(peering).status) === 'active' && ends.includes(ONPREM_VPC) && ends.includes(AWS_VPC);
+  findings.push([
+    peeringOk,
+    peeringOk ? `${PEERING} is active between ${ONPREM_VPC} and ${AWS_VPC}.` : `${PEERING} must exist, be active, and connect ${ONPREM_VPC} with ${AWS_VPC}.`,
+  ]);
+
+  const sides: Array<[string, string, string]> = [[ONPREM_VPC, AWS_CIDR, 'onprem-rt'], [AWS_VPC, ONPREM_CIDR, 'aws-priv-rt']];
+  for (const [vpcId, destination, rtName] of sides) {
+    const subnets = subnetsIn(vpcId, nodes);
+    if (subnets.length === 0) {
+      findings.push([false, `${vpcId} has no subnets to carry the ${rtName} route.`]);
+      continue;
     }
-    // app/onprem: no 0.0.0.0/0 for internal hybrid traffic. Allow outbound 0.0.0.0/0? prompt says "avoid 0.0.0.0/0 for internal hybrid DNS/app traffic" - focus on DNS/app traffic; be reasonable.
-    if (hasOpenInbound) sgOpenProblems.push(`${name} has inbound 0.0.0.0/0`);
-    // for onprem/app, outbound 0.0.0.0/0 is a problem per prompt signal? "Security Groups avoid 0.0.0.0/0 for internal hybrid DNS/app traffic"
-    const hasBroadOutbound = sg.rules.some((r) => r.direction === 'outbound' && r.sourceOrDest === '0.0.0.0/0');
-    if (hasBroadOutbound) sgOpenProblems.push(`${name} has broad outbound 0.0.0.0/0`);
-    sgFindings.push(`${!hasOpenInbound && !hasBroadOutbound ? '✅' : '❌'} ${name} avoids 0.0.0.0/0 for internal hybrid traffic`);
-  };
+    for (const subnet of subnets) {
+      const ok = routeVia(subnet, destination);
+      findings.push([ok, ok ? `${subnet.data.label} routes ${destination} via ${PEERING}.` : `${subnet.data.label} is missing ${destination} -> ${PEERING}.`]);
+    }
+  }
+  return result('peering-routes', 'Bidirectional peering routes configured (10.20.0.0/16 and 192.168.10.0/24 via peering-onprem-aws).', findings);
+}
 
-  checkSg('sg-r53-resolver', resolverSg, 'dns');
-  checkSg('sg-aws-app', appSg, 'app');
-  checkSg('sg-onprem-dns', onpremSg, 'onprem');
+// ------------------------------------------------------- 2/3. resolver endpoints
 
-  // Also check any resolver endpoint node's attached SGs
-  const resolverEndpointNodes = [...inboundResolvers, ...outboundResolvers];
-  for (const rn of resolverEndpointNodes) {
-    const ids = Array.isArray(rn.data.securityGroupIds) ? rn.data.securityGroupIds : [];
-    ids.forEach((id) => {
-      const sg = securityGroups.find((s) => s.id === id);
-      if (sg && sg.id !== 'sg-r53-resolver') checkSg(sg.name, sg, 'dns');
+const resolversOf = (nodes: AppNode[], direction: 'inbound' | 'outbound') =>
+  nodes.filter((n) => n.data.serviceType === 'route53-resolver-endpoint' && norm(cfg(n).direction) === direction);
+
+/** Subnets (inside aws-app-vpc) the endpoint has ENIs in: its parent subnet plus selected subnets. */
+function resolverSubnets(node: AppNode, nodes: AppNode[]): AppNode[] {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const inVpc = new Map(subnetsIn(AWS_VPC, nodes).map((s) => [s.id, s]));
+  const ids = new Set(strList(cfg(node).subnetIds));
+  for (const parent of ancestors(node, byId)) if (parent.data.serviceType === 'subnet') ids.add(parent.id);
+  return [...ids].map((id) => inVpc.get(id)).filter((s): s is AppNode => !!s);
+}
+
+const azsOf = (subnets: AppNode[]) => [...new Set(subnets.map((s) => String(cfg(s).az ?? '').trim()).filter(Boolean))].sort();
+
+function groupsOf(node: AppNode, groups: SecurityGroup[]) {
+  return groups.filter((g) => (node.data.securityGroupIds ?? []).includes(g.id));
+}
+
+type Source = { kind: 'cidr'; cidr: string } | { kind: 'sg'; sgId: string } | { kind: 'unresolved' };
+function ruleSource(rule: SecurityRule, groups: SecurityGroup[]): Source {
+  if (rule.sourceSecurityGroupId) {
+    return groups.some((g) => g.id === rule.sourceSecurityGroupId) ? { kind: 'sg', sgId: rule.sourceSecurityGroupId } : { kind: 'unresolved' };
+  }
+  const raw = rule.sourceOrDest.trim();
+  const legacy = groups.find((g) => g.id === raw || g.name === raw);
+  return legacy ? { kind: 'sg', sgId: legacy.id } : { kind: 'cidr', cidr: raw };
+}
+
+/** Inbound TCP and UDP 53 from a scoped source: the on-prem range (or wider, but never open) or another SG. */
+function sgAllowsOnPremDns(sgs: SecurityGroup[], all: SecurityGroup[]): boolean {
+  const allows = (proto: 'TCP' | 'UDP') =>
+    sgs.some((sg) =>
+      sg.rules.some((rule) => {
+        if (rule.direction !== 'inbound' || !protocolCovers(rule.protocol, proto) || !portsCover(rule.portRange, 53, 53)) return false;
+        const source = ruleSource(rule, all);
+        if (source.kind === 'sg') return true;
+        return source.kind === 'cidr' && !OPEN_CIDRS.has(source.cidr) && cidrContains(source.cidr, ONPREM_CIDR);
+      })
+    );
+  return allows('TCP') && allows('UDP');
+}
+
+function allowedFromOnPrem(node: AppNode, groups: SecurityGroup[]): boolean {
+  const declared = String(cfg(node).allowedSourceCidr ?? '').trim();
+  if (declared && !OPEN_CIDRS.has(declared) && cidrContains(declared, ONPREM_CIDR)) return true;
+  return sgAllowsOnPremDns(groupsOf(node, groups), groups);
+}
+
+function describeResolver(node: AppNode, nodes: AppNode[]): string {
+  return `${node.data.label} (${azsOf(resolverSubnets(node, nodes)).join(', ') || 'no subnets in aws-app-vpc'})`;
+}
+
+export function checkInboundResolverMultiAz({ nodes, securityGroups }: Challenge02Context): ChallengeCheck {
+  const label = 'Route 53 Inbound Resolver placed across >= 2 AZs in aws-app-vpc with DNS port 53 allowed from 192.168.10.0/24.';
+  const resolvers = resolversOf(nodes, 'inbound');
+  if (resolvers.length === 0) {
+    return result('inbound-resolver-multiaz', label, [[false, 'No inbound Route 53 Resolver endpoint exists. Add one with direction "inbound".']]);
+  }
+  const scored = resolvers.map((node) => ({
+    node,
+    azOk: azsOf(resolverSubnets(node, nodes)).length >= 2,
+    dns: allowedFromOnPrem(node, securityGroups),
+  }));
+  const best = scored.find((s) => s.azOk && s.dns) ?? scored[0];
+  return result('inbound-resolver-multiaz', label, [
+    [best.azOk, `${describeResolver(best.node, nodes)} ${best.azOk ? 'spans 2+ AZs.' : 'must have ENIs in subnets across 2 distinct AZs of aws-app-vpc (select both aws-priv subnets).'}`],
+    [best.dns, best.dns ? 'DNS from 192.168.10.0/24 is allowed.' : 'DNS (TCP+UDP 53) from 192.168.10.0/24 is not allowed; set Allowed Source CIDR or attach a security group that allows it.'],
+  ]);
+}
+
+const forwardsDomain = (rules: unknown): boolean =>
+  (Array.isArray(rules) ? (rules as ResolverForwardingRule[]) : []).some(
+    (rule) =>
+      norm(rule.domainName).replace(/\.$/, '') === FORWARDED_DOMAIN && strList(rule.targetIps as unknown).includes(DNS_HOST)
+  );
+
+export function checkOutboundResolverAndRule({ nodes }: Challenge02Context): ChallengeCheck {
+  const label = 'Route 53 Outbound Resolver placed across >= 2 AZs in aws-app-vpc with forwarding rule corp.corpgrid.internal -> 192.168.10.50.';
+  const resolvers = resolversOf(nodes, 'outbound');
+  if (resolvers.length === 0) {
+    return result('outbound-resolver-rule', label, [[false, 'No outbound Route 53 Resolver endpoint exists. Add one with direction "outbound" and a forwarding rule.']]);
+  }
+  const scored = resolvers.map((node) => ({
+    node,
+    azOk: azsOf(resolverSubnets(node, nodes)).length >= 2,
+    ruleOk: forwardsDomain(cfg(node).forwardingRules),
+  }));
+  const best = scored.find((s) => s.azOk && s.ruleOk) ?? scored[0];
+  return result('outbound-resolver-rule', label, [
+    [best.azOk, `${describeResolver(best.node, nodes)} ${best.azOk ? 'spans 2+ AZs.' : 'must have ENIs in subnets across 2 distinct AZs of aws-app-vpc.'}`],
+    [best.ruleOk, best.ruleOk ? `Forwarding rule ${FORWARDED_DOMAIN} -> ${DNS_HOST} present.` : `Missing forwarding rule ${FORWARDED_DOMAIN} -> ${DNS_HOST}.`],
+  ]);
+}
+
+// -------------------------------------------------------------------- 4. NACL
+
+function findNacl(nodes: AppNode[]): AppNode | undefined {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const nacls = nodes.filter((n) => n.data.serviceType === 'nacl');
+  const attached = (n: AppNode) => cfg(n).attachedSubnetId === NACL_SUBNET || ancestors(n, byId).some((p) => p.id === NACL_SUBNET);
+  return nacls.find((n) => n.id === 'restricted-nacl') ?? nacls.find(attached);
+}
+
+/** An ALLOW rule in `direction` covering `proto` on [lo, hi] for the whole on-prem range. */
+function naclAllows(rules: NaclRule[], direction: 'inbound' | 'outbound', proto: 'TCP' | 'UDP', lo: number, hi: number): boolean {
+  return rules.some(
+    (r) =>
+      r.direction === direction &&
+      norm(r.action) === 'allow' &&
+      protocolCovers(String(r.protocol), proto) &&
+      portsCover(String(r.portRange), lo, hi) &&
+      cidrContains(String(r.cidr), ONPREM_CIDR)
+  );
+}
+
+/** Specific DENY rules aimed at the peer ranges (a catch-all 0.0.0.0/0 deny is the normal final rule). */
+const naclBlocksPeer = (rules: NaclRule[]): NaclRule[] =>
+  rules.filter(
+    (r) =>
+      norm(r.action) === 'deny' &&
+      !OPEN_CIDRS.has(String(r.cidr).trim()) &&
+      (cidrsOverlap(String(r.cidr), ONPREM_CIDR) || cidrsOverlap(String(r.cidr), AWS_CIDR))
+  );
+
+export function checkNaclEphemeralAndDns({ nodes }: Challenge02Context): ChallengeCheck {
+  const label = 'NACL allows inbound and outbound DNS (port 53) plus ephemeral ports (1024-65535) for 192.168.10.0/24.';
+  const nacl = findNacl(nodes);
+  if (!nacl) return result('nacl-ephemeral-dns', label, [[false, `No NACL attached to ${NACL_SUBNET} was found (expected restricted-nacl).`]]);
+  const rules: NaclRule[] = Array.isArray(cfg(nacl).rules) ? cfg(nacl).rules : [];
+  const blockers = naclBlocksPeer(rules);
+  const needs: Array<['inbound' | 'outbound', number, number, string]> = [
+    ['inbound', 53, 53, 'inbound DNS (TCP+UDP 53)'],
+    ['outbound', 53, 53, 'outbound DNS (TCP+UDP 53)'],
+    ['inbound', 1024, 65535, 'inbound ephemeral 1024-65535 (TCP+UDP)'],
+    ['outbound', 1024, 65535, 'outbound ephemeral 1024-65535 (TCP+UDP)'],
+  ];
+  const findings: Array<[boolean, string]> = needs.map(([dir, lo, hi, text]) => {
+    const ok = naclAllows(rules, dir, 'TCP', lo, hi) && naclAllows(rules, dir, 'UDP', lo, hi);
+    return [ok, ok ? `${text} allowed for ${ONPREM_CIDR}.` : `Missing ALLOW for ${text} from/to ${ONPREM_CIDR}.`];
+  });
+  findings.push([
+    blockers.length === 0,
+    blockers.length === 0 ? 'No explicit DENY blocks the on-prem / AWS ranges.' : `Explicit DENY blocks ${blockers.map((b) => b.cidr).join(', ')}.`,
+  ]);
+  return result('nacl-ephemeral-dns', label, findings);
+}
+
+// ------------------------------------------------------------ 5. security groups
+
+export function checkScopedDnsSecurityGroups({ nodes, securityGroups }: Challenge02Context): ChallengeCheck {
+  const label = 'Security Groups avoid 0.0.0.0/0 for internal hybrid DNS/app traffic.';
+  const resolvers = [...resolversOf(nodes, 'inbound'), ...resolversOf(nodes, 'outbound')];
+  const findings: Array<[boolean, string]> = [];
+
+  // In scope: every group attached to a resolver, EC2 or on-prem host, plus the lab's original groups.
+  const scopeIds = new Set<string>(['sg-onprem-dns', 'sg-aws-app', 'sg-r53-resolver']);
+  for (const node of nodes) {
+    if (['route53-resolver-endpoint', 'ec2', 'onprem-host'].includes(node.data.serviceType)) {
+      for (const id of node.data.securityGroupIds ?? []) scopeIds.add(id);
+    }
+  }
+  for (const sg of securityGroups.filter((g) => scopeIds.has(g.id))) {
+    const open = sg.rules.filter((r) => {
+      const source = ruleSource(r, securityGroups);
+      return source.kind === 'cidr' && OPEN_CIDRS.has(source.cidr);
     });
+    findings.push([
+      open.length === 0,
+      open.length === 0
+        ? `${sg.name} has no 0.0.0.0/0 rule.`
+        : `${sg.name} has ${open.length} rule(s) open to ${open[0].sourceOrDest} (${open.map((r) => `${r.direction} ${r.portRange}`).join(', ')}); scope to ${ONPREM_CIDR} / ${AWS_CIDR} or a security group.`,
+    ]);
   }
 
-  checks.push({
-    id: 'scoped-sg',
-    label: 'Security Groups avoid 0.0.0.0/0 for internal hybrid DNS/app traffic.',
-    passed: sgOpenProblems.length === 0,
-    detail: sgFindings.join(' '),
-  });
+  // Resolver endpoints need a security group, and inbound ones must allow DNS from the peer.
+  for (const node of resolvers) {
+    const attached = groupsOf(node, securityGroups);
+    if (attached.length === 0) {
+      findings.push([false, `${node.data.label} has no security group attached; attach one that allows TCP/UDP 53.`]);
+    } else if (norm(cfg(node).direction) === 'inbound') {
+      const ok = sgAllowsOnPremDns(attached, securityGroups);
+      findings.push([ok, ok ? `${node.data.label} security group allows TCP/UDP 53 from the peer.` : `${node.data.label} security group must allow inbound TCP and UDP 53 from ${ONPREM_CIDR} (CIDR or on-prem SG).`]);
+    }
+  }
+  if (findings.length === 0) findings.push([false, 'No security groups found to evaluate.']);
+  return result('scoped-sg', label, findings);
+}
 
+export const CHALLENGE_02_CHECKS = [
+  checkPeeringRoutes,
+  checkInboundResolverMultiAz,
+  checkOutboundResolverAndRule,
+  checkNaclEphemeralAndDns,
+  checkScopedDnsSecurityGroups,
+] as const;
+
+export function evaluateChallenge02(ctx: Challenge02Context): ChallengeEvaluation {
+  const checks = CHALLENGE_02_CHECKS.map((check) => check(ctx));
   const passedCount = checks.filter((c) => c.passed).length;
   return { passed: passedCount === checks.length, score: Math.round((passedCount / checks.length) * 100), checks };
-}
-
-function normalizeForwardingRules(value: unknown): ResolverForwardingRule[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((r): r is Record<string, unknown> => typeof r === 'object' && r !== null)
-    .map((r, i) => ({
-      id: String(r.id ?? `fr-${i + 1}`),
-      domainName: String(r.domainName ?? ''),
-      targetIps: Array.isArray(r.targetIps) ? r.targetIps.join(', ') : String(r.targetIps ?? ''),
-    }));
-}
-
-function normalizeNaclRules(value: unknown): NaclRule[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((r): r is Record<string, unknown> => typeof r === 'object' && r !== null)
-    .map((r, i) => ({
-      id: String(r.id ?? `nacl-${i + 1}`),
-      direction: r.direction === 'outbound' ? 'outbound' : 'inbound',
-      protocol: (['TCP', 'UDP', 'TCP/UDP', 'ALL'].includes(String(r.protocol)) ? String(r.protocol) : 'TCP/UDP') as NaclRule['protocol'],
-      portRange: String(r.portRange ?? 'ALL'),
-      cidr: String(r.cidr ?? '0.0.0.0/0'),
-      action: r.action === 'DENY' ? 'DENY' : 'ALLOW',
-      description: r.description ? String(r.description) : undefined,
-    }));
 }

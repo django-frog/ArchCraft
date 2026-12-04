@@ -174,8 +174,7 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
   'route53-resolver-endpoint': [
     { key: 'direction', label: 'Direction', type: 'select', options: ['inbound', 'outbound'] },
     { key: 'vpcId', label: 'VPC ID (logical)', type: 'text' },
-    { key: 'subnetIds', label: 'Placed In Subnet IDs (comma-separated)', type: 'text' },
-    { key: 'azs', label: 'Availability Zones (comma-separated)', type: 'text' },
+    { key: 'subnetIds', label: 'ENIs in subnets (pick 2+ AZs)', type: 'subnet-multi' },
     { key: 'allowedSourceCidr', label: 'Allowed Source CIDR (DNS)', type: 'text' },
     { key: 'forwardingRules', label: 'Forwarding Rules (outbound)', type: 'forwarding-rules' },
   ],

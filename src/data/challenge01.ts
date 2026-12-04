@@ -40,7 +40,7 @@ export const CHALLENGE_01_SYMPTOMS = [
 ] as const;
 
 export const CHALLENGE_01_GOALS = [
-  'Multi-AZ network segmentation: 2 public subnets (ALB / NAT), 2 private application subnets and 2 private data subnets across us-east-1a and us-east-1b, all inside prod-vpc.',
+  'Multi-AZ network segmentation: 2 public subnets (ALB / NAT), 2 private application subnets and 2 private data subnets across us-east-1a and us-east-1b, all inside prod-vpc. A single Multi-AZ subnet from the palette also counts as covering both AZs.',
   'Elastic, stateless compute: an internet-facing ALB spanning both public subnets forwards to an Auto Scaling Group (min ≥ 2, desired ≥ 2, max ≥ 4) in the private application subnets. The standalone public EC2 is gone.',
   'Decoupled state: user media moves to Amazon S3 (or Multi-AZ EFS) connected to the app tier, and MySQL moves to Amazon RDS with Multi-AZ = true, Publicly Accessible = false, in the private data subnets.',
   'Security group chaining: 0.0.0.0/0 → alb-sg (80/443) → app-sg (from alb-sg only) → db-sg (3306 from app-sg only). No 0.0.0.0/0 on backend tiers and port 22 is not open to the internet anywhere.',
@@ -49,7 +49,7 @@ export const CHALLENGE_01_GOALS = [
 export const CHALLENGE_01_HINTS = [
   {
     tier: 'Tier 1 · Network & AZ layout',
-    text: 'Think in three tiers × two AZs = six subnets. Keep the existing public-subnet-1a and add a second public subnet in us-east-1b. Add two Private subnets for the application tier and two more Private subnets for the data tier, one per AZ each, all dropped inside prod-vpc. Use non-overlapping /24s such as 10.0.1.0/24 … 10.0.6.0/24. A subnet is "public" because of its route table (0.0.0.0/0 → igw), not because of its name.',
+    text: 'Think in three tiers × two AZs = six subnets. Keep the existing public-subnet-1a and add a second public subnet in us-east-1b. Add two Private subnets for the application tier and two more Private subnets for the data tier, one per AZ each, all dropped inside prod-vpc. Use non-overlapping /24s such as 10.0.1.0/24 … 10.0.6.0/24. Shortcut: one Multi-AZ Subnet (palette) per tier counts for both AZs. A subnet is "public" because of its route table (0.0.0.0/0 → igw), not because of its name.',
   },
   {
     tier: 'Tier 2 · Stateless storage & DB decoupling',

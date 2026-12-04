@@ -188,7 +188,7 @@ export function checkInboundResolverMultiAz({ nodes, securityGroups }: Challenge
   }));
   const best = scored.find((s) => s.azOk && s.dns) ?? scored[0];
   return result('inbound-resolver-multiaz', label, [
-    [best.azOk, `${describeResolver(best.node, nodes)} ${best.azOk ? 'spans 2+ AZs.' : 'must have ENIs in subnets across 2 distinct AZs of aws-app-vpc (select both aws-priv subnets).'}`],
+    [best.azOk, `${describeResolver(best.node, nodes)} ${best.azOk ? 'spans 2+ AZs.' : 'must have ENIs in subnets across 2 distinct AZs of aws-app-vpc (select both aws-priv subnets, or a Multi-AZ subnet).'}`],
     [best.dns, best.dns ? 'DNS from 192.168.10.0/24 is allowed.' : 'DNS (TCP+UDP 53) from 192.168.10.0/24 is not allowed; set Allowed Source CIDR or attach a security group that allows it.'],
   ]);
 }

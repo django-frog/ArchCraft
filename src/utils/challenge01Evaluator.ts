@@ -225,8 +225,8 @@ export function checkMultiAzPublicSubnets(ctx: Challenge01Context): Challenge01C
   if (model.igwIds.size === 0) issues.push('No Internet Gateway is placed inside prod-vpc.');
   const publics = model.subnets.filter((subnet) => isPublicSubnet(subnet, model));
   const azs = distinctAzs(publics);
-  if (publics.length < 2) issues.push(`Found ${publics.length} public subnet(s); need at least 2 with a 0.0.0.0/0 → igw route.`);
-  if (azs.length < MIN_AZS) issues.push(`Public subnets cover ${azs.length} AZ(s) (${azs.join(', ') || 'none'}); need 2 distinct AZs.`);
+  if (publics.length === 0) issues.push('Found no public subnet; add one with a 0.0.0.0/0 → igw route (a Multi-AZ subnet counts for each AZ it covers).');
+  if (azs.length < MIN_AZS) issues.push(`Public subnets cover ${azs.length} AZ(s) (${azs.join(', ') || 'none'}); need 2 distinct AZs (two subnets, or one Multi-AZ subnet).`);
   return result('multi-az-public-subnets', label, issues, `Public subnets: ${describe(publics)}.`);
 }
 
@@ -237,12 +237,10 @@ export function checkPrivateAppSubnets(ctx: Challenge01Context): Challenge01Chec
   if (!model.vpc) return result('private-app-subnets', label, ['prod-vpc is missing.'], '');
   const apps = model.subnets.filter((subnet) => subnetRole(subnet, model) === 'app');
   const azs = distinctAzs(apps);
-  if (apps.length < 2) {
-    issues.push(
-      `Found ${apps.length} private application subnet(s); need at least 2. A subnet counts only if its route table has no 0.0.0.0/0 → igw entry.`
-    );
+  if (apps.length === 0) {
+    issues.push('Found no private application subnet. A subnet counts only if its route table has no 0.0.0.0/0 → igw entry.');
   }
-  if (azs.length < MIN_AZS) issues.push(`Application subnets cover ${azs.length} AZ(s); need 2 distinct AZs.`);
+  if (azs.length < MIN_AZS) issues.push(`Application subnets cover ${azs.length} AZ(s); need 2 distinct AZs (two subnets, or one Multi-AZ subnet).`);
   const leaking = model.subnets.filter((s) => cfg(s).tier === 'Private' && defaultRoute(s, model) === 'igw');
   for (const subnet of leaking) {
     issues.push(`${subnet.data.label} is marked Private but routes 0.0.0.0/0 to an Internet Gateway.`);
@@ -257,12 +255,10 @@ export function checkPrivateDataSubnets(ctx: Challenge01Context): Challenge01Che
   if (!model.vpc) return result('private-data-subnets', label, ['prod-vpc is missing.'], '');
   const data = model.subnets.filter((subnet) => subnetRole(subnet, model) === 'data');
   const azs = distinctAzs(data);
-  if (data.length < 2) {
-    issues.push(
-      `Found ${data.length} isolated data subnet(s); need at least 2 that are separate from the application subnets and have no 0.0.0.0/0 route (set Purpose = Data).`
-    );
+  if (data.length === 0) {
+    issues.push('Found no isolated data subnet; it must be separate from the application subnets and have no 0.0.0.0/0 route (set Purpose = Data).');
   }
-  if (azs.length < MIN_AZS) issues.push(`Data subnets cover ${azs.length} AZ(s); need 2 distinct AZs.`);
+  if (azs.length < MIN_AZS) issues.push(`Data subnets cover ${azs.length} AZ(s); need 2 distinct AZs (two subnets, or one Multi-AZ subnet).`);
   for (const subnet of data) {
     if (!isIsolated(subnet, model)) issues.push(`${subnet.data.label} has a default route; data subnets must not.`);
   }
@@ -284,9 +280,9 @@ export function checkAlbPlacement(ctx: Challenge01Context): Challenge01Check {
     const publics = placed.filter((subnet) => isPublicSubnet(subnet, model));
     const azs = distinctAzs(publics);
     if (String(cfg(alb).scheme ?? 'internet-facing') !== 'internet-facing') issues.push(`${alb.data.label} is not internet-facing.`);
-    if (publics.length < 2 || azs.length < MIN_AZS) {
+    if (azs.length < MIN_AZS) {
       issues.push(
-        `${alb.data.label} spans ${publics.length} public subnet(s) in ${azs.length} AZ(s); select a public subnet in a second AZ under "Also attached to subnets".`
+        `${alb.data.label} spans ${publics.length} public subnet(s) in ${azs.length} AZ(s); select a public subnet in a second AZ under "Also attached to subnets", or place it in a Multi-AZ public subnet.`
       );
     }
     const privatePlaced = placed.filter((subnet) => !isPublicSubnet(subnet, model));
@@ -335,8 +331,8 @@ export function checkStatelessAutoScaling(ctx: Challenge01Context): Challenge01C
     const min = num(config.minCapacity);
     const desired = num(config.desiredCapacity);
     const max = num(config.maxCapacity);
-    if (placed.length < 2 || azs.length < MIN_AZS) {
-      issues.push(`${asg.data.label} spans ${placed.length} subnet(s) in ${azs.length} AZ(s); tick a second private app subnet under "Also spans subnets".`);
+    if (azs.length < MIN_AZS) {
+      issues.push(`${asg.data.label} spans ${placed.length} subnet(s) in ${azs.length} AZ(s); tick a second private app subnet under "Also spans subnets", or place it in a Multi-AZ app subnet.`);
     }
     if (publicPlaced.length) issues.push(`${asg.data.label} launches into public subnet(s): ${describe(publicPlaced)}.`);
     const nonApp = placed.filter((subnet) => subnetRole(subnet, model) !== 'app' && !isPublicSubnet(subnet, model));
@@ -397,8 +393,8 @@ export function checkMultiAzRds(ctx: Challenge01Context): Challenge01Check {
     const placed = placement(db, model);
     const azs = distinctAzs(placed);
     const notData = placed.filter((subnet) => subnetRole(subnet, model) !== 'data');
-    if (placed.length < 2 || azs.length < MIN_AZS) {
-      issues.push(`${db.data.label} DB subnet group covers ${placed.length} subnet(s) / ${azs.length} AZ(s); select a data subnet in a second AZ.`);
+    if (azs.length < MIN_AZS) {
+      issues.push(`${db.data.label} DB subnet group covers ${placed.length} subnet(s) / ${azs.length} AZ(s); select a data subnet in a second AZ, or use a Multi-AZ data subnet.`);
     }
     if (notData.length) issues.push(`${db.data.label} is placed outside the private data subnets: ${describe(notData)}.`);
     if (!isMultiAz(config)) issues.push(`${db.data.label} is Single-AZ; choose a Multi-AZ deployment option.`);

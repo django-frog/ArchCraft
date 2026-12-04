@@ -1,6 +1,7 @@
 import type { AppNode, AppEdge } from '../store/useArchStore';
 import type { RouteTableEntry, SecurityGroup, SecurityRule } from '../types/architecture';
 import { findOverlappingSubnets, isSubnetContainedInVpc, parseCidr } from './cidrValidator';
+import { subnetAzs } from './vpcGraph';
 
 const NUMERIC_PORT = /^\d+$/;
 
@@ -258,11 +259,7 @@ export function runArchitectureLinter(
         problems.push('it is not enclosed in a VPC');
       } else {
         if (!hasIgwInVpc(vpc.id)) problems.push('its VPC has no Internet Gateway node');
-        const azs = new Set(
-          getVpcSubnets(vpc.id)
-            .map((candidate) => String(candidate.data.config.az || '').trim())
-            .filter(Boolean)
-        );
+        const azs = new Set(getVpcSubnets(vpc.id).flatMap((candidate) => subnetAzs(candidate)));
         if (azs.size < 2) {
           problems.push(`its VPC has only ${azs.size} Availability Zone${azs.size === 1 ? '' : 's'} with subnets`);
         }

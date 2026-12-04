@@ -2,6 +2,7 @@ import type { AppEdge, AppNode } from '../store/useArchStore';
 import type { SecurityGroup, SecurityRule } from '../types/architecture';
 import type { ChallengeCheck, ChallengeEvaluation } from '../data/challenges';
 import { CHALLENGE_01_VPC_ID } from '../data/challenge01';
+import { subnetAzs } from './vpcGraph';
 
 /**
  * Deterministic, pure evaluator for SAA-C03 Challenge 01.
@@ -117,8 +118,8 @@ function placement(node: AppNode, model: Model): AppNode[] {
     .sort((a, b) => a.id.localeCompare(b.id));
 }
 
-const azOf = (subnet: AppNode) => String(cfg(subnet).az ?? '').trim();
-const distinctAzs = (subnets: AppNode[]) => [...new Set(subnets.map(azOf).filter(Boolean))].sort();
+const azOf = (subnet: AppNode) => subnetAzs(subnet).join(' + ');
+const distinctAzs = (subnets: AppNode[]) => [...new Set(subnets.flatMap(subnetAzs))].sort();
 const describe = (subnets: AppNode[]) =>
   subnets.length ? subnets.map((s) => `${s.data.label} (${azOf(s) || 'no AZ'})`).join(', ') : 'none';
 

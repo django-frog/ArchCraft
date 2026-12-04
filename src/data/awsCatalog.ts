@@ -26,6 +26,12 @@ export const AWS_AVAILABILITY_ZONES: Record<string, string[]> = {
   'ap-northeast-1': ['ap-northeast-1a', 'ap-northeast-1b', 'ap-northeast-1c'],
 };
 
+/** Starting config for a subnet that spans the first two Availability Zones of a region. */
+export function multiAzSubnetConfig(region: string): Record<string, unknown> {
+  const zones = getAvailabilityZones(region);
+  return { multiAz: true, azs: zones.slice(0, 2), az: zones[0] };
+}
+
 export function getAvailabilityZones(region: string): string[] {
   return AWS_AVAILABILITY_ZONES[region] ?? ['a', 'b', 'c'].map((suffix) => `${region}${suffix}`);
 }
@@ -89,6 +95,8 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
       tier: 'Public',
       cidr: '10.0.1.0/24',
       az: 'us-east-1a',
+      multiAz: false,
+      azs: [],
       mapPublicIpOnLaunch: true,
       routeTable: [
         { destination: '10.0.0.0/16', target: 'local' },
@@ -97,7 +105,7 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
     },
     calculateMonthlyCost: () => estimate([{ label: 'Subnet (no AWS charge)', amount: 0 }]),
     getSpecSummary: (cfg) =>
-      `${cfg.tier} • ${cfg.cidr} (${cfg.az})${cfg.mapPublicIpOnLaunch ? ' • auto public IP' : ''}`,
+      `${cfg.tier} • ${cfg.cidr} (${cfg.multiAz && Array.isArray(cfg.azs) && cfg.azs.length ? `Multi-AZ: ${cfg.azs.join(', ')}` : cfg.az})${cfg.mapPublicIpOnLaunch ? ' • auto public IP' : ''}`,
   },
 
   igw: {

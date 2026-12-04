@@ -65,6 +65,9 @@ export interface SubnetConfig {
   purpose?: SubnetPurpose;
   cidr: string;
   az: string;
+  /** Diagram shorthand: one subnet box that spans several AZs (e.g. for an ALB or ASG). */
+  multiAz?: boolean;
+  azs?: string[];
   mapPublicIpOnLaunch: boolean;
   /** Display-only name for the embedded route table, e.g. "public-rt". */
   routeTableName?: string;

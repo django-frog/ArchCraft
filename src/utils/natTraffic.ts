@@ -12,6 +12,7 @@ import {
   nearestSubnet,
   routeTableId,
   strList,
+  subnetAzs,
   vpcOf,
 } from './vpcGraph';
 
@@ -69,7 +70,8 @@ export function analyzeNatTraffic(nodes: AppNode[]): Map<string, NatTraffic> {
     const offloaded = (covered('s3') ? s3 : 0) + (covered('dynamodb') ? ddb : 0);
 
     const natSubnet = ancestors(nat, byId).find((p) => p.data.serviceType === 'subnet');
-    const crossAz = !!natSubnet && cfg(natSubnet).az !== cfg(subnet).az;
+    const natAzs = subnetAzs(natSubnet);
+    const crossAz = !!natSubnet && !subnetAzs(subnet).every((az) => natAzs.includes(az));
 
     const entry = result.get(nat.id) ?? { processedGb: 0, crossAzGb: 0, offloadedGb: 0 };
     entry.processedGb += viaNat;

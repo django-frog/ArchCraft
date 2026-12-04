@@ -5,6 +5,13 @@ import type { AppNode } from '../store/useArchStore';
 export type Config = Record<string, any>;
 
 export const cfg = (node: AppNode | undefined): Config => (node?.data.config as Config | undefined) ?? {};
+/** Availability Zones a subnet covers: one normally, several for a multi-AZ subnet. */
+export function subnetAzs(subnet: AppNode | undefined): string[] {
+  const c = cfg(subnet);
+  const list = c.multiAz === true && Array.isArray(c.azs) ? c.azs : [c.az];
+  return [...new Set(list.map((a: unknown) => String(a ?? '').trim()).filter(Boolean))].sort();
+}
+
 export const norm = (value: unknown): string => String(value ?? '').trim().toLowerCase();
 export const strList = (value: unknown): string[] =>
   Array.isArray(value) ? value.map((v) => String(v).trim()).filter(Boolean) : [];

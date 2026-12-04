@@ -20,7 +20,7 @@ import {
   type OnSelectionChangeFunc,
 } from '@xyflow/react';
 import { ReadOnlyContext } from '../context/ReadOnlyContext';
-import { AWS_CATALOG } from '../data/awsCatalog';
+import { AWS_CATALOG, multiAzSubnetConfig } from '../data/awsCatalog';
 import {
   type AppEdge,
   type AppNode,
@@ -195,6 +195,7 @@ function CanvasBoardInner({
       if (!rawType || !(rawType in AWS_CATALOG)) return;
 
       const serviceType = rawType as AwsServiceType;
+      const variant = event.dataTransfer.getData('application/aws-variant');
       const point = screenToFlowPosition({ x: event.clientX, y: event.clientY });
       const currentNodes = useArchStore.getState().nodes;
       const container = findContainer(point, currentNodes, undefined, getAllowedParentTypes(serviceType));
@@ -205,7 +206,8 @@ function CanvasBoardInner({
         containerRect
           ? { x: point.x - containerRect.x - 24, y: point.y - containerRect.y - 24 }
           : { x: point.x - 98, y: point.y - 42 },
-        container?.id
+        container?.id,
+        serviceType === 'subnet' && variant === 'multi-az' ? multiAzSubnetConfig(useArchStore.getState().region) : undefined
       );
     },
     [addServiceNode, screenToFlowPosition]

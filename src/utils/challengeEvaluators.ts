@@ -2,6 +2,7 @@ import type { AppEdge, AppNode } from '../store/useArchStore';
 import type { NaclRule, ResolverForwardingRule, SecurityGroup, SecurityRule } from '../types/architecture';
 import type { ChallengeCheck, ChallengeEvaluation } from '../data/challenges';
 import { cidrsOverlap, parseCidr } from './cidrValidator';
+import { subnetAzs } from './vpcGraph';
 
 /**
  * Deterministic, pure evaluator for SAA-C03 Challenge 02 (hybrid DNS).
@@ -134,7 +135,7 @@ function resolverSubnets(node: AppNode, nodes: AppNode[]): AppNode[] {
   return [...ids].map((id) => inVpc.get(id)).filter((s): s is AppNode => !!s);
 }
 
-const azsOf = (subnets: AppNode[]) => [...new Set(subnets.map((s) => String(cfg(s).az ?? '').trim()).filter(Boolean))].sort();
+const azsOf = (subnets: AppNode[]) => [...new Set(subnets.flatMap(subnetAzs))].sort();
 
 function groupsOf(node: AppNode, groups: SecurityGroup[]) {
   return groups.filter((g) => (node.data.securityGroupIds ?? []).includes(g.id));

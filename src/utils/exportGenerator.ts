@@ -4,6 +4,7 @@ import { formatSyncedAt, getRegionRates } from '../data/pricingData';
 import type { AwsPricesFile, SecurityGroup } from '../types/architecture';
 import { runArchitectureLinter } from './architectureLinter';
 import { getNodeCostEstimate } from './natTraffic';
+import { subnetAzs } from './vpcGraph';
 
 const escapeCell = (value: string) => value.replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
@@ -112,7 +113,7 @@ export function generateMarkdownSpec(params: {
     .forEach((subnet) => {
       const vpc = findParentVpcLabel(nodes, subnet.id);
       const tier = String(subnet.data.config.tier || '—');
-      const az = String(subnet.data.config.az || '—');
+      const az = subnetAzs(subnet).join(', ') || '—';
       const cidr = String(subnet.data.config.cidr || '—');
       const routes = Array.isArray(subnet.data.config.routeTable) ? subnet.data.config.routeTable : [];
       if (routes.length === 0) {

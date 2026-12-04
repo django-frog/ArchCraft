@@ -138,7 +138,12 @@ interface ArchState {
   reverseEdge: (edgeId: string) => void;
   deleteEdge: (edgeId: string) => void;
 
-  addServiceNode: (serviceType: AwsServiceType, position?: { x: number; y: number }, parentId?: string) => void;
+  addServiceNode: (
+    serviceType: AwsServiceType,
+    position?: { x: number; y: number },
+    parentId?: string,
+    configOverride?: Record<string, unknown>
+  ) => void;
   updateNodeConfig: (nodeId: string, configPatch: Record<string, any>) => void;
   updateNodeLabel: (nodeId: string, label: string) => void;
   toggleNodeSecurityGroup: (nodeId: string, sgId: string) => void;
@@ -195,15 +200,18 @@ export const useArchStore = create<ArchState>()(
           // AZ letter where possible (e.g. us-east-1b -> eu-west-1b).
           const nodes = state.nodes.map((node) => {
             if (node.data.serviceType !== 'subnet') return node;
+            const remap = (az: string) => {
+              if (zones.includes(az)) return az;
+              const letter = az.match(/[a-z]$/)?.[0];
+              return letter ? (zones.find((zone) => zone.endsWith(letter)) ?? zones[0]) : zones[0];
+            };
             const az = String(node.data.config.az || '');
-            if (zones.includes(az)) return node;
-            const letter = az.match(/[a-z]$/)?.[0];
-            const nextAz = letter
-              ? (zones.find((zone) => zone.endsWith(letter)) ?? zones[0])
-              : zones[0];
+            const azs = Array.isArray(node.data.config.azs) ? (node.data.config.azs as string[]) : [];
+            const nextAzs = [...new Set(azs.map(remap))];
+            if (zones.includes(az) && nextAzs.length === azs.length && nextAzs.every((a, i) => a === azs[i])) return node;
             return {
               ...node,
-              data: { ...node.data, config: { ...node.data.config, az: nextAz } },
+              data: { ...node.data, config: { ...node.data.config, az: remap(az), ...(azs.length ? { azs: nextAzs } : {}) } },
             };
           });
           return { region, nodes };
@@ -245,7 +253,7 @@ export const useArchStore = create<ArchState>()(
         });
       },
 
-      addServiceNode: (serviceType, position = { x: 160, y: 160 }, parentId) => {
+      addServiceNode: (serviceType, position = { x: 160, y: 160 }, parentId, configOverride) => {
         const def = AWS_CATALOG[serviceType];
         const id = `${serviceType}-${Date.now().toString(36)}`;
         const isVpc = serviceType === 'vpc';
@@ -261,7 +269,7 @@ export const useArchStore = create<ArchState>()(
           data: {
             label: def.name,
             serviceType,
-            config: { ...def.defaultConfig },
+            config: { ...def.defaultConfig, ...(configOverride ?? {}) },
             securityGroupIds: [],
           },
           selected: true,

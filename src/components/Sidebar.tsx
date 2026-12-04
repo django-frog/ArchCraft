@@ -12,7 +12,7 @@ import {
   Waypoints,
   type LucideIcon,
 } from 'lucide-react';
-import { AWS_CATALOG } from '../data/awsCatalog';
+import { AWS_CATALOG, multiAzSubnetConfig } from '../data/awsCatalog';
 import { useArchStore } from '../store/useArchStore';
 import { useUiStore } from '../store/useUiStore';
 import { serviceTextColor } from '../theme';
@@ -36,6 +36,11 @@ const CATEGORY_ORDER: ServiceCategory[] = [
   'Security & Identity',
 ];
 
+interface PaletteEntry {
+  type: AwsServiceType;
+  variant?: 'multi-az';
+}
+
 const TEMPLATES: { key: 'three-tier' | 'serverless-event' | 'blank'; title: string; description: string }[] = [
   { key: 'three-tier', title: '3-Tier Web App', description: 'VPC, ALB tier, app workers, cache & RDS' },
   { key: 'serverless-event', title: 'Serverless API', description: 'CloudFront → Lambda → SQS → DynamoDB' },
@@ -48,6 +53,7 @@ export default function Sidebar() {
   const addServiceNode = useArchStore((s) => s.addServiceNode);
   const loadTemplate = useArchStore((s) => s.loadTemplate);
   const nodeCount = useArchStore((s) => s.nodes.length);
+  const region = useArchStore((s) => s.region);
 
   const grouped = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -70,9 +76,9 @@ export default function Sidebar() {
     return result;
   }, [search]);
 
-  const handleAdd = (type: AwsServiceType) => {
+  const handleAdd = (type: AwsServiceType, variant?: 'multi-az') => {
     const offset = (nodeCount % 6) * 30;
-    addServiceNode(type, { x: 180 + offset, y: 140 + offset });
+    addServiceNode(type, { x: 180 + offset, y: 140 + offset }, undefined, variant ? multiAzSubnetConfig(region) : undefined);
   };
 
   return (
@@ -107,18 +113,19 @@ export default function Sidebar() {
                 <CategoryIcon size={11} /> {category}
               </div>
               <div className="space-y-1">
-                {services.map((type) => {
+                {services.flatMap((type): PaletteEntry[] => (type === 'subnet' ? [{ type }, { type, variant: 'multi-az' }] : [{ type }])).map(({ type, variant }) => {
                   const def = AWS_CATALOG[type];
                   return (
                     <button
-                      key={type}
+                      key={variant ? `${type}-${variant}` : type}
                       type="button"
                       draggable
                       onDragStart={(event) => {
                         event.dataTransfer.setData('application/aws-service', type);
+                        if (variant) event.dataTransfer.setData('application/aws-variant', variant);
                         event.dataTransfer.effectAllowed = 'move';
                       }}
-                      onClick={() => handleAdd(type)}
+                      onClick={() => handleAdd(type, variant)}
                       className="group flex w-full items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 text-left transition-colors hover:border-line-strong hover:bg-surface-3/60"
                     >
                       <span
@@ -128,9 +135,9 @@ export default function Sidebar() {
                         {def.shortName.slice(0, 2)}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[11px] font-medium text-ink-2">{def.name}</span>
+                        <span className="block truncate text-[11px] font-medium text-ink-2">{variant ? 'Multi-AZ Subnet' : def.name}</span>
                         <span className="block truncate text-[9px] text-ink-5">
-                          {def.isContainer ? 'Container' : def.category}
+                          {variant ? 'Container · spans 2+ AZs' : def.isContainer ? 'Container' : def.category}
                         </span>
                       </span>
                       <Plus size={13} className="shrink-0 text-ink-6 group-hover:text-accent" />

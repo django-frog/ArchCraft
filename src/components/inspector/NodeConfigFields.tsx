@@ -13,7 +13,7 @@ import {
   type SubnetCidrRef,
 } from '../../utils/cidrValidator';
 
-type FieldType = 'text' | 'number' | 'select' | 'checkbox' | 'routes' | 'range' | 'nacl-rules' | 'forwarding-rules' | 'string-list' | 'subnet-multi' | 'route-table-multi';
+type FieldType = 'text' | 'number' | 'select' | 'checkbox' | 'routes' | 'range' | 'nacl-rules' | 'forwarding-rules' | 'string-list' | 'subnet-multi' | 'route-table-multi' | 'az-multi';
 
 interface ConfigField {
   key: string;
@@ -25,6 +25,8 @@ interface ConfigField {
   max?: number;
   /** Only render when the node's config already defines this key (scenario-specific fields). */
   onlyIfSet?: boolean;
+  /** Hide the field when this returns true for the node's config. */
+  hideWhen?: (config: Record<string, any>) => boolean;
 }
 
 const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
@@ -37,7 +39,9 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
     { key: 'tier', label: 'Tier', type: 'select', options: ['Public', 'Private'] },
     { key: 'purpose', label: 'Purpose', type: 'select', options: ['General', 'Application', 'Data'] },
     { key: 'cidr', label: 'CIDR Block', type: 'text' },
-    { key: 'az', label: 'Availability Zone', type: 'select' },
+    { key: 'multiAz', label: 'Multi-AZ subnet (spans several AZs)', type: 'checkbox' },
+    { key: 'az', label: 'Availability Zone', type: 'select', hideWhen: (c) => c.multiAz === true },
+    { key: 'azs', label: 'Availability Zones covered', type: 'az-multi', hideWhen: (c) => c.multiAz !== true },
     { key: 'mapPublicIpOnLaunch', label: 'Map Public IP on Launch', type: 'checkbox' },
     { key: 'routeTableName', label: 'Route Table Name', type: 'text', onlyIfSet: true },
     { key: 'routeTable', label: 'Route Table', type: 'routes' },
@@ -702,6 +706,18 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
   }, [nodes, node.id, config.cidr, parentVpc, isSubnet]);
 
   const updateField = (key: string, value: any) => {
+    if (isSubnet && key === 'multiAz') {
+      const zones = azOptions;
+      const first = String(config.az || zones[0] || '');
+      if (value) {
+        const second = zones.find((z) => z !== first);
+        onUpdateConfig(node.id, { multiAz: true, azs: [first, second].filter(Boolean) });
+      } else {
+        const azs: string[] = Array.isArray(config.azs) ? config.azs : [];
+        onUpdateConfig(node.id, { multiAz: false, az: azs[0] ?? first });
+      }
+      return;
+    }
     if (isSubnet && key === 'tier') {
       const tier = value === 'Public' ? 'Public' : 'Private';
       onUpdateConfig(node.id, {
@@ -753,6 +769,33 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
             </p>
           )}
           {CONFIG_FIELDS[serviceType].map((field) => {
+            if (field.hideWhen?.(config)) return null;
+            if (field.type === 'az-multi') {
+              const selected: string[] = Array.isArray(config.azs) ? config.azs : [];
+              return (
+                <div key={field.key} className="space-y-1">
+                  <span className="block text-[10px] text-ink-5">{field.label}</span>
+                  {azOptions.map((zone) => (
+                    <label key={zone} className="flex items-center justify-between gap-2 text-xs text-ink-3">
+                      {zone}
+                      <input
+                        type="checkbox"
+                        checked={selected.includes(zone)}
+                        onChange={(event) => {
+                          const next = event.target.checked ? [...selected, zone] : selected.filter((z) => z !== zone);
+                          const ordered = azOptions.filter((z) => next.includes(z));
+                          onUpdateConfig(node.id, { azs: ordered, az: ordered[0] ?? config.az });
+                        }}
+                        className="h-4 w-4 accent-accent"
+                      />
+                    </label>
+                  ))}
+                  <span className="block text-[10px] leading-relaxed text-ink-5">
+                    A diagram shorthand: real AWS needs one subnet per AZ. Use it for an ALB or Auto Scaling group that spans AZs.
+                  </span>
+                </div>
+              );
+            }
             if (
               serviceType === 'vpce' &&
               String(config.endpointType).startsWith('Gateway') &&

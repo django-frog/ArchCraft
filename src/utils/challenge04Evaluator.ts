@@ -13,6 +13,7 @@ import {
   routeTableId,
   routeTablesIn,
   strList,
+  subnetAzs,
   vpcOf,
 } from './vpcGraph';
 
@@ -163,7 +164,7 @@ export function checkAzNatAlignmentOrExplicitChoice({ nodes }: Challenge04Contex
   const natNodes = nodes.filter((n) => n.data.serviceType === 'nat-gateway' && vpcOf(n, model.byId)?.id === model.vpc!.id);
   const natAz = (nat: AppNode) => {
     const subnet = ancestors(nat, model.byId).find((p) => p.data.serviceType === 'subnet');
-    return { subnet, az: String(cfg(subnet).az ?? ''), isPublic: !!subnet && defaultRoute(subnet, nodes)?.kind === 'igw' };
+    return { subnet, azs: subnetAzs(subnet), az: subnetAzs(subnet).join('+'), isPublic: !!subnet && defaultRoute(subnet, nodes)?.kind === 'igw' };
   };
 
   const findings: Array<[boolean, string]> = [];
@@ -184,12 +185,12 @@ export function checkAzNatAlignmentOrExplicitChoice({ nodes }: Challenge04Contex
       findings.push([false, `${nat.data.label} must sit in a public subnet (a subnet with a 0.0.0.0/0 → IGW route).`]);
       continue;
     }
-    const same = placed.az === String(cfg(subnet).az ?? '');
+    const same = subnetAzs(subnet).every((a) => placed.azs.includes(a));
     if (!same) {
       aligned = false;
       misaligned.push(findings.length);
     }
-    findings.push([same, same ? `${subnet.data.label} → ${nat.data.label} (same AZ ${placed.az}).` : `${subnet.data.label} (${cfg(subnet).az}) routes to ${nat.data.label} in ${placed.az}: cross-AZ transfer charges plus a shared failure domain.`]);
+    findings.push([same, same ? `${subnet.data.label} → ${nat.data.label} (same AZ ${placed.az}).` : `${subnet.data.label} (${subnetAzs(subnet).join('+')}) routes to ${nat.data.label} in ${placed.az}: cross-AZ transfer charges plus a shared failure domain.`]);
   }
 
   const acknowledged = natNodes.some((n) => cfg(n).acknowledgeSingleAzNatTradeoff === true);

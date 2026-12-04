@@ -26,6 +26,7 @@ import { getRegionRates } from '../../data/pricingData';
 import { useArchitectureLint } from '../../hooks/useArchitectureLint';
 import { type AppNode, useArchStore } from '../../store/useArchStore';
 import { useUiStore } from '../../store/useUiStore';
+import { selectNodeMonthlyCost } from '../../utils/natTraffic';
 import { serviceTextColor } from '../../theme';
 import type { AwsServiceType } from '../../types/architecture';
 import FindingBadge from './FindingBadge';
@@ -77,7 +78,11 @@ const ServiceNode = memo(({ id, data, selected }: NodeProps<AppNode>) => {
   const def = AWS_CATALOG[data.serviceType];
   const Icon = SERVICE_ICONS[data.serviceType];
   const rates = useMemo(() => getRegionRates(region, prices), [region, prices]);
-  const monthlyCost = def.calculateMonthlyCost(data.config, rates).monthly;
+  // NAT Gateways are billed for the traffic routed through them, which depends on other nodes.
+  const graphAwareCost = useArchStore((s) =>
+    data.serviceType === 'nat-gateway' ? selectNodeMonthlyCost(s, id) : null
+  );
+  const monthlyCost = graphAwareCost ?? def.calculateMonthlyCost(data.config, rates).monthly;
   const attachedGroups = (data.securityGroupIds || [])
     .map((sgId) => securityGroups.find((sg) => sg.id === sgId)?.name || sgId)
     .slice(0, 3);

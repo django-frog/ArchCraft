@@ -3,6 +3,7 @@ import { AWS_CATALOG, AWS_REGIONS } from '../data/awsCatalog';
 import { formatSyncedAt, getRegionRates } from '../data/pricingData';
 import type { AwsPricesFile, SecurityGroup } from '../types/architecture';
 import { runArchitectureLinter } from './architectureLinter';
+import { getNodeCostEstimate } from './natTraffic';
 
 const escapeCell = (value: string) => value.replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
@@ -90,7 +91,7 @@ export function generateMarkdownSpec(params: {
   const itemizedSections: string[] = [];
   const bomRows = nodes.map((node) => {
     const def = AWS_CATALOG[node.data.serviceType];
-    const estimate = def.calculateMonthlyCost(node.data.config, rates);
+    const estimate = getNodeCostEstimate(node, nodes, rates);
     totalMonthly += estimate.monthly;
     const parent = nodes.find((p) => p.id === node.parentId);
     const placement = parent ? parent.data.label : 'Global / Edge';

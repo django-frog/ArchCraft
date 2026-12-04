@@ -1,5 +1,6 @@
 import { AWS_CATALOG } from '../data/awsCatalog';
 import { getRegionRates } from '../data/pricingData';
+import { getNodeCostEstimate } from './natTraffic';
 import type { AppNode } from '../store/useArchStore';
 import type { AwsPricesFile, AwsServiceType, CostLineItem } from '../types/architecture';
 
@@ -21,7 +22,7 @@ export function summarizeCost(nodes: AppNode[], region: string, prices: AwsPrice
   const byType = new Map<AwsServiceType, CostRow>();
   for (const node of nodes) {
     const type = node.data.serviceType;
-    const monthly = AWS_CATALOG[type].calculateMonthlyCost(node.data.config, rates).monthly;
+    const monthly = getNodeCostEstimate(node, nodes, rates).monthly;
     const row = byType.get(type) ?? { serviceType: type, name: AWS_CATALOG[type].name, count: 0, monthly: 0 };
     row.count += 1;
     row.monthly += monthly;

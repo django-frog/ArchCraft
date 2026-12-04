@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { CircleDollarSign, Settings2, ShieldCheck, SlidersHorizontal, X } from 'lucide-react';
 import { AWS_CATALOG } from '../data/awsCatalog';
 import { getRegionRates } from '../data/pricingData';
+import { getNodeCostEstimate } from '../utils/natTraffic';
 import { useArchitectureLint } from '../hooks/useArchitectureLint';
 import { useArchStore } from '../store/useArchStore';
 import EdgeInspector from './inspector/EdgeInspector';
@@ -30,8 +31,8 @@ export default function InspectorPanel() {
   const edge = edges.find((candidate) => candidate.id === selectedEdgeId);
   const rates = useMemo(() => getRegionRates(region, prices), [region, prices]);
   const estimate = useMemo(
-    () => (node ? AWS_CATALOG[node.data.serviceType].calculateMonthlyCost(node.data.config, rates) : null),
-    [node, rates]
+    () => (node ? getNodeCostEstimate(node, nodes, rates) : null),
+    [node, nodes, rates]
   );
 
   // Gateway endpoints do not have ENIs, so only Interface (PrivateLink)

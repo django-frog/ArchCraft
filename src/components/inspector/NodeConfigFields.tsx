@@ -2,6 +2,8 @@ import { useMemo } from 'react';
 import { Plus, Settings2, Trash2 } from 'lucide-react';
 import { AWS_CATALOG, getAvailabilityZones } from '../../data/awsCatalog';
 import { getRegionRates } from '../../data/pricingData';
+import { getNodeCostEstimate } from '../../utils/natTraffic';
+import { routeTablesIn } from '../../utils/vpcGraph';
 import { useArchStore, type AppNode } from '../../store/useArchStore';
 import type { AwsServiceType, RouteTableEntry } from '../../types/architecture';
 import {
@@ -11,7 +13,7 @@ import {
   type SubnetCidrRef,
 } from '../../utils/cidrValidator';
 
-type FieldType = 'text' | 'number' | 'select' | 'checkbox' | 'routes' | 'range' | 'nacl-rules' | 'forwarding-rules' | 'string-list' | 'subnet-multi';
+type FieldType = 'text' | 'number' | 'select' | 'checkbox' | 'routes' | 'range' | 'nacl-rules' | 'forwarding-rules' | 'string-list' | 'subnet-multi' | 'route-table-multi';
 
 interface ConfigField {
   key: string;
@@ -21,6 +23,8 @@ interface ConfigField {
   step?: number;
   min?: number;
   max?: number;
+  /** Only render when the node's config already defines this key (scenario-specific fields). */
+  onlyIfSet?: boolean;
 }
 
 const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
@@ -35,10 +39,15 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
     { key: 'cidr', label: 'CIDR Block', type: 'text' },
     { key: 'az', label: 'Availability Zone', type: 'select' },
     { key: 'mapPublicIpOnLaunch', label: 'Map Public IP on Launch', type: 'checkbox' },
+    { key: 'routeTableName', label: 'Route Table Name', type: 'text', onlyIfSet: true },
     { key: 'routeTable', label: 'Route Table', type: 'routes' },
   ],
   igw: [],
-  'nat-gateway': [{ key: 'dataProcessedGb', label: 'Data Processed (GB/mo)', type: 'number' }],
+  'nat-gateway': [
+    { key: 'dataProcessedGb', label: 'Data Processed (GB/mo, manual)', type: 'number' },
+    { key: 'deriveTrafficFromWorkloads', label: 'Bill traffic routed from workloads', type: 'checkbox', onlyIfSet: true },
+    { key: 'acknowledgeSingleAzNatTradeoff', label: 'Acknowledge single-AZ NAT cost/HA trade-off', type: 'checkbox' },
+  ],
   alb: [
     { key: 'scheme', label: 'Scheme', type: 'select', options: ['internet-facing', 'internal'] },
     { key: 'subnetIds', label: 'Also attached to subnets (multi-AZ)', type: 'subnet-multi' },
@@ -58,6 +67,7 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
       type: 'select',
       options: ['s3', 'dynamodb', 'sqs', 'secretsmanager'],
     },
+    { key: 'associatedRouteTableIds', label: 'Associated route tables (Gateway)', type: 'route-table-multi' },
     { key: 'azCount', label: 'Availability Zones (interfaces)', type: 'number', step: 1 },
     { key: 'dataProcessedGb', label: 'Data Processed (GB/mo, interface)', type: 'number' },
   ],
@@ -99,6 +109,9 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
     { key: 'rootVolumeGb', label: 'Root EBS Volume (GB, gp3)', type: 'number', step: 1 },
     { key: 'internetEgressGb', label: 'Internet Egress (GB/mo)', type: 'number' },
     { key: 'publicIp', label: 'Assign Public IP', type: 'checkbox' },
+    { key: 's3TransferGb', label: 'S3 traffic (GB/mo)', type: 'number', onlyIfSet: true },
+    { key: 'ddbTransferGb', label: 'DynamoDB traffic (GB/mo)', type: 'number', onlyIfSet: true },
+    { key: 'internetGb', label: 'Internet egress via NAT (GB/mo)', type: 'number', onlyIfSet: true },
   ],
   asg: [
     {
@@ -236,7 +249,7 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
 
 const fieldClass =
   'w-full rounded-md border border-line-strong bg-surface-2 px-2 py-1.5 text-xs text-ink outline-none focus:border-accent';
-const ROUTE_TARGETS = ['local', 'igw', 'nat-gw', 'vpce', 'peering-onprem-aws'];
+const ROUTE_TARGETS = ['local', 'igw', 'nat-gw', 'vpce'];
 
 function findParentVpc(nodes: AppNode[], nodeId: string): AppNode | undefined {
   const byId = new Map(nodes.map((node) => [node.id, node]));
@@ -265,10 +278,12 @@ function normalizeRoutes(value: unknown): RouteTableEntry[] {
 
 interface RouteTableEditorProps {
   routes: RouteTableEntry[];
+  /** IDs of gateways / peering connections on the canvas that a route can point at. */
+  gatewayTargets: string[];
   onChange: (routes: RouteTableEntry[]) => void;
 }
 
-function RouteTableEditor({ routes, onChange }: RouteTableEditorProps) {
+function RouteTableEditor({ routes, gatewayTargets, onChange }: RouteTableEditorProps) {
   const updateRoute = (index: number, patch: Partial<RouteTableEntry>) =>
     onChange(routes.map((route, i) => (i === index ? { ...route, ...patch } : route)));
 
@@ -300,7 +315,7 @@ function RouteTableEditor({ routes, onChange }: RouteTableEditorProps) {
               aria-label={`Route ${index + 1} target`}
               onChange={(event) => updateRoute(index, { target: event.target.value })}
             >
-              {[...new Set([...ROUTE_TARGETS, route.target].filter(Boolean))].map((target) => (
+              {[...new Set([...ROUTE_TARGETS, ...gatewayTargets, route.target].filter(Boolean))].map((target) => (
                 <option key={target} value={target}>
                   {target}
                 </option>
@@ -470,6 +485,43 @@ function SubnetMultiSelect({
   );
 }
 
+function RouteTableMultiSelect({
+  label,
+  selected,
+  tables,
+  onChange,
+}: {
+  label: string;
+  selected: string[];
+  tables: ReturnType<typeof routeTablesIn>;
+  onChange: (ids: string[]) => void;
+}) {
+  const toggle = (id: string) =>
+    onChange(selected.includes(id) ? selected.filter((value) => value !== id) : [...selected, id]);
+  return (
+    <div>
+      <span className="mb-1 block text-[10px] text-ink-5">{label}</span>
+      <div className="space-y-1 rounded-md border border-line-strong/60 bg-surface/40 p-2">
+        {tables.map((table) => (
+          <label key={table.id} className="flex cursor-pointer items-center gap-2 text-[11px] text-ink-3">
+            <input
+              type="checkbox"
+              className="h-3.5 w-3.5 accent-accent"
+              checked={selected.includes(table.id)}
+              onChange={() => toggle(table.id)}
+            />
+            <span className="min-w-0 flex-1 truncate font-mono">{table.label}</span>
+            <span className="shrink-0 text-[9px] text-ink-5">
+              {table.subnets.map((subnet) => subnet.data.label).join(', ')}
+            </span>
+          </label>
+        ))}
+        {tables.length === 0 && <p className="text-[10px] text-ink-6">Drop this endpoint inside a VPC to pick route tables.</p>}
+      </div>
+    </div>
+  );
+}
+
 interface NodeConfigFieldsProps {
   node: AppNode;
   onUpdateConfig: (nodeId: string, configPatch: Record<string, any>) => void;
@@ -482,8 +534,8 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
   const nodes = useArchStore((s) => s.nodes);
   const rates = useMemo(() => getRegionRates(region, prices), [region, prices]);
   const estimate = useMemo(
-    () => AWS_CATALOG[node.data.serviceType].calculateMonthlyCost(node.data.config, rates),
-    [node, rates]
+    () => getNodeCostEstimate(node, nodes, rates),
+    [node, nodes, rates]
   );
 
   const serviceType = node.data.serviceType;
@@ -497,6 +549,17 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
       (candidate) =>
         candidate.data.serviceType === 'subnet' && findParentVpc(nodes, candidate.id)?.id === ownVpc?.id
     );
+  }, [nodes, node.id]);
+  const gatewayTargets = useMemo(
+    () =>
+      nodes
+        .filter((candidate) => ['igw', 'nat-gateway', 'vpc-peering'].includes(candidate.data.serviceType))
+        .map((candidate) => candidate.id),
+    [nodes]
+  );
+  const vpcRouteTables = useMemo(() => {
+    const ownVpc = findParentVpc(nodes, node.id);
+    return ownVpc ? routeTablesIn(ownVpc.id, nodes) : [];
   }, [nodes, node.id]);
   const ownSubnetId = useMemo(() => {
     const byId = new Map(nodes.map((candidate) => [candidate.id, candidate]));
@@ -608,6 +671,13 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
             ) {
               return null;
             }
+            if (
+              serviceType === 'vpce' &&
+              field.key === 'associatedRouteTableIds' &&
+              !String(config.endpointType).startsWith('Gateway')
+            ) {
+              return null;
+            }
 
             let value = config[field.key];
             if (serviceType === 'rds' && field.key === 'deploymentOption' && value == null) {
@@ -621,8 +691,23 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
               return (
                 <RouteTableEditor
                   key={field.key}
+                  gatewayTargets={gatewayTargets}
                   routes={normalizeRoutes(value)}
                   onChange={(routes) => onUpdateConfig(node.id, { routeTable: routes })}
+                />
+              );
+            }
+
+            if (field.onlyIfSet && value === undefined) return null;
+
+            if (field.type === 'route-table-multi') {
+              return (
+                <RouteTableMultiSelect
+                  key={field.key}
+                  label={field.label}
+                  selected={Array.isArray(value) ? value.map(String) : []}
+                  tables={vpcRouteTables}
+                  onChange={(ids) => onUpdateConfig(node.id, { associatedRouteTableIds: ids })}
                 />
               );
             }

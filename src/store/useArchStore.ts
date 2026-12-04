@@ -21,6 +21,7 @@ import type {
 } from '../types/architecture';
 import { AWS_CATALOG, getAvailabilityZones } from '../data/awsCatalog';
 import { getRegionRates, loadAwsPrices } from '../data/pricingData';
+import { getNodeCostEstimate } from '../utils/natTraffic';
 import { DEFAULT_SGS, THREE_TIER_TEMPLATE, SERVERLESS_EVENT_TEMPLATE } from '../data/starterTemplates';
 import type { ChallengeScenarioGraph } from '../data/challenge01';
 import type { ArchCraftProjectFile } from '../utils/projectSerializer';
@@ -498,8 +499,7 @@ export const useArchStore = create<ArchState>()(
         const { nodes, region, prices } = get();
         const rates = getRegionRates(region, prices);
         return nodes.reduce((sum, node) => {
-          const def = AWS_CATALOG[node.data.serviceType];
-          return sum + def.calculateMonthlyCost(node.data.config, rates).monthly;
+          return sum + getNodeCostEstimate(node, nodes, rates).monthly;
         }, 0);
       },
     }),

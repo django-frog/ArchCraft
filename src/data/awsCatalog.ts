@@ -159,6 +159,8 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
     defaultConfig: {
       endpointType: 'Gateway (S3/DynamoDB)',
       targetService: 's3',
+      /** Route table IDs a Gateway endpoint adds its prefix-list route to. */
+      associatedRouteTableIds: [],
       azCount: 2,
       dataProcessedGb: 100,
     },
@@ -280,6 +282,7 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
     color: '#d946ef',
     defaultConfig: {
       dataProcessedGb: 100,
+      acknowledgeSingleAzNatTradeoff: false,
     },
     calculateMonthlyCost: (cfg, rates) => {
       const gb = Math.max(0, Number(cfg.dataProcessedGb || 0));

@@ -1,6 +1,9 @@
 import type { AppEdge, AppNode } from '../store/useArchStore';
-import type { SecurityGroup } from '../types/architecture';
-import { evaluateChallenge01 } from '../utils/challenge01Evaluator';
+import type { AwsPricesFile, SecurityGroup } from '../types/architecture';
+import { evaluateChallenge01, summarizeResilience } from '../utils/challenge01Evaluator';
+import { evaluateChallenge04 } from '../utils/challenge04Evaluator';
+import { formatUsd, priceOfOneNatGateway } from '../utils/challengeCost';
+import { analyzeNatTraffic } from '../utils/natTraffic';
 import { evaluateChallenge02 } from '../utils/challengeEvaluators';
 import { evaluateChallenge03 } from '../utils/challengeEvaluator';
 import {
@@ -12,6 +15,13 @@ import {
   createChallenge01Scenario,
   type ChallengeScenarioGraph,
 } from './challenge01';
+import {
+  CHALLENGE_04_GOALS,
+  CHALLENGE_04_HINTS,
+  CHALLENGE_04_METADATA,
+  CHALLENGE_04_SYMPTOMS,
+  createChallenge04Scenario,
+} from './challenge04';
 import { CHALLENGE_SAA_02, type ChallengeEvaluation } from './challenges';
 import {
   CHALLENGE_03_HINTS,
@@ -33,11 +43,26 @@ export interface ChallengeCopyBlock {
 }
 
 /** Content for the "Challenge Solved" review modal (only challenges that define it get one). */
+export interface ChallengeGraphPair {
+  before: { nodes: AppNode[]; edges: AppEdge[] };
+  after: { nodes: AppNode[]; edges: AppEdge[] };
+  region: string;
+  prices: AwsPricesFile | null;
+}
+
 export interface ChallengeSolvedReview {
   title: string;
   subtitle: string;
   comparison: Array<{ topic: string; before: string; after: string }>;
+  /** Heading of the final debrief section. */
+  debriefHeading?: string;
   examTraps: ChallengeCopyBlock[];
+  columns?: { before: string; after: string };
+  metricsTitle: string;
+  /** Rows of [label, before, after] plus short callouts, computed from the learner's graph. */
+  metrics: (graphs: ChallengeGraphPair) => { rows: Array<[string, string, string]>; notes: string[] };
+  /** One-sentence reading of the monthly cost change. */
+  costNarrative: (beforeTotal: number, afterTotal: number) => string;
 }
 
 export interface ChallengeEntry {
@@ -74,6 +99,28 @@ const challenge01: ChallengeEntry = {
   solvedReview: {
     title: 'Challenge Solved — Well-Architected Review Passed',
     subtitle: 'ShopStream now survives an AZ failure, absorbs flash-sale traffic and keeps its data tier off the internet.',
+    debriefHeading: 'SAA-C03 exam trap debrief',
+    columns: { before: 'Fragile', after: 'Resilient' },
+    metricsTitle: 'Resilience posture',
+    metrics: ({ before, after, region, prices }) => {
+      const rb = summarizeResilience(before.nodes, before.edges);
+      const ra = summarizeResilience(after.nodes, after.edges);
+      const notes: string[] = [];
+      if (ra.natGateways === 0) {
+        notes.push(`Your design has no NAT Gateway. If private instances need OS/package updates, add one per AZ: about ${formatUsd(priceOfOneNatGateway(region, prices).monthly)}/mo each (hourly + 100 GB processed).`);
+      }
+      return {
+        rows: [
+          ['Availability Zones in use', String(rb.azCount), String(ra.azCount)],
+          ['Minimum running app instances', String(rb.computeMinimum), String(ra.computeMinimum)],
+          ['Instances with public IPs / in public subnets', String(rb.publicInstances), String(ra.publicInstances)],
+          ['Database failover', rb.databaseMultiAz === null ? 'Local MySQL on EC2 (none)' : rb.databaseMultiAz ? 'Multi-AZ' : 'Single-AZ', ra.databaseMultiAz ? 'Multi-AZ automatic' : 'Single-AZ'],
+        ],
+        notes,
+      };
+    },
+    costNarrative: (b, a) =>
+      `Resilience costs ${a >= b ? '+' : '−'}${formatUsd(Math.abs(a - b))}/mo (${b > 0 ? `${(a / b).toFixed(1)}×` : 'n/a'}) for the Multi-AZ RDS standby, ALB and extra instances.`,
     comparison: [
       { topic: 'Availability', before: 'Single AZ single point of failure: one AZ event takes everything offline.', after: 'Multi-AZ HA: ALB, ASG and RDS standby span two AZs, so one AZ can fail with no outage.' },
       { topic: 'Compute & state', before: 'Stateful EC2: web app, MySQL and uploads share one instance and one EBS volume.', after: 'Stateless ASG + S3/RDS: instances are disposable; media lives in S3, data in Multi-AZ RDS.' },
@@ -141,7 +188,63 @@ const challenge03: ChallengeEntry = {
   },
 };
 
-export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03];
+const natGb = (nodes: AppNode[]) => {
+  const all = [...analyzeNatTraffic(nodes).values()];
+  return { processed: all.reduce((s, t) => s + t.processedGb, 0), crossAz: all.reduce((s, t) => s + t.crossAzGb, 0) };
+};
+const gb = (value: number) => `${Math.round(value).toLocaleString('en-US')} GB`;
+
+const challenge04: ChallengeEntry = {
+  ...CHALLENGE_04_METADATA,
+  symptoms: [...CHALLENGE_04_SYMPTOMS],
+  goals: [...CHALLENGE_04_GOALS],
+  hints: [...CHALLENGE_04_HINTS],
+  createScenario: createChallenge04Scenario,
+  evaluate: ({ nodes, edges }) => evaluateChallenge04(nodes, edges),
+  debrief: [
+    { heading: 'Gateway endpoints are free', body: 'S3 and DynamoDB Gateway VPC Endpoints have no hourly charge and no data-processing charge, while a NAT Gateway bills about $0.045/hr plus $0.045 per GB processed, and an Interface endpoint bills per AZ-hour plus per GB. Moving 80 TB/mo of S3 and DynamoDB traffic onto endpoints removes it from the NAT bill entirely.' },
+    { heading: 'Route tables and prefix lists', body: 'A Gateway endpoint adds a route to each associated route table: destination is the AWS-managed prefix list for the service, target is the endpoint. That route is more specific than 0.0.0.0/0, so it wins by longest-prefix match and traffic stays on the AWS network with no application or DNS changes. Subnets whose route table is not associated keep using the NAT.' },
+    { heading: 'One NAT vs one per AZ', body: 'A single NAT Gateway is cheapest but is one AZ failure domain and charges cross-AZ transfer ($0.01/GB each direction) for workloads in other AZs. One NAT per AZ, each private route table pointing at its own AZ, is the highly available answer and removes cross-AZ NAT traffic, at the price of another hourly NAT. Offload S3/DynamoDB to Gateway endpoints first: it shrinks the traffic that either design has to pay for.' },
+  ],
+  solvedReview: {
+    title: 'Challenge Solved — NAT Bill Optimised',
+    subtitle: 'DataPulse now pays NAT fees only for real internet traffic, and its S3 and DynamoDB traffic stays on the AWS backbone for free.',
+    debriefHeading: 'SAA-C03 cost-optimisation debrief',
+    columns: { before: 'Before', after: 'After' },
+    metricsTitle: 'NAT traffic & networking',
+    comparison: [
+      { topic: 'S3 & DynamoDB path', before: 'All 80,000 GB/mo hairpins through the NAT Gateway at $0.045/GB.', after: 'Gateway endpoints on both private route tables: $0 hourly, $0 per GB.' },
+      { topic: 'Cross-AZ transfer', before: 'us-east-1b workloads cross to a NAT in us-east-1a ($0.01/GB each way).', after: 'Either a NAT per AZ (no cross-AZ hop) or the trade-off is explicitly accepted.' },
+      { topic: 'Route tables', before: 'Only 0.0.0.0/0 → NAT in the private tables.', after: 'Prefix-list routes for S3 and DynamoDB win by longest-prefix match.' },
+      { topic: 'Availability', before: 'One NAT in one AZ is the outbound failure domain for both AZs.', after: 'A conscious choice: NAT per AZ for HA, or a single NAT for cost with the risk acknowledged.' },
+    ],
+    examTraps: [
+      { heading: 'Gateway vs Interface endpoints', body: 'Only S3 and DynamoDB offer Gateway endpoints (free, route-table based, in-region, not reachable from on-premises or peered VPCs). Every other service uses an Interface endpoint (PrivateLink): ENIs in your subnets that bill per AZ-hour and per GB. "Lowest cost private access to S3" is a Gateway endpoint.' },
+      { heading: 'Why the NAT bill was so large', body: 'NAT Gateways charge per GB processed regardless of destination, so AWS-internal traffic to S3/DynamoDB paid the same rate as internet traffic. The fix is routing, not a bigger or smaller NAT.' },
+      { heading: 'Cost vs high availability', body: 'A question that says "highly available" or "survive an AZ failure" wants a NAT Gateway per AZ with per-AZ route tables. A question that stresses lowest cost and tolerates risk accepts a single NAT. Cross-AZ data transfer is the hidden cost of the single-NAT design.' },
+    ],
+    metrics: ({ before, after }) => {
+      const b = natGb(before.nodes);
+      const a = natGb(after.nodes);
+      const count = (nodes: AppNode[], type: string) => nodes.filter((n) => n.data.serviceType === type).length;
+      return {
+        rows: [
+          ['Traffic processed by NAT', gb(b.processed), gb(a.processed)],
+          ['Of which crosses an AZ', gb(b.crossAz), gb(a.crossAz)],
+          ['NAT Gateways', String(count(before.nodes, 'nat-gateway')), String(count(after.nodes, 'nat-gateway'))],
+          ['VPC endpoints', String(count(before.nodes, 'vpce')), String(count(after.nodes, 'vpce'))],
+        ],
+        notes: [],
+      };
+    },
+    costNarrative: (b, a) =>
+      a <= b
+        ? `Monthly spend falls by ${formatUsd(b - a)} (${b > 0 ? Math.round(((b - a) / b) * 100) : 0}%). The NAT Gateway line is the saving; S3 and DynamoDB service charges are unchanged.`
+        : `Monthly spend changed by +${formatUsd(a - b)}.`,
+  },
+};
+
+export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04];
 
 export const getChallenge = (id: string | null | undefined): ChallengeEntry | undefined =>
   CHALLENGES.find((challenge) => challenge.id === id);

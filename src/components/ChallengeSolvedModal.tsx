@@ -2,8 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { ArrowRight, GraduationCap, ShieldCheck, Trophy, X } from 'lucide-react';
 import type { ChallengeEntry } from '../data/challengeRegistry';
 import { useArchStore } from '../store/useArchStore';
-import { summarizeResilience } from '../utils/challenge01Evaluator';
-import { formatUsd, priceOfOneNatGateway, summarizeCost } from '../utils/challengeCost';
+import { formatUsd, summarizeCost } from '../utils/challengeCost';
 
 interface ChallengeSolvedModalProps {
   entry: ChallengeEntry;
@@ -41,15 +40,17 @@ export default function ChallengeSolvedModal({ entry, onClose }: ChallengeSolved
       before,
       after,
       rows,
-      resilienceBefore: summarizeResilience(scenario.nodes, scenario.edges),
-      resilienceAfter: summarizeResilience(nodes, edges),
-      nat: priceOfOneNatGateway(region, prices),
+      metrics: review?.metrics({
+        before: { nodes: scenario.nodes, edges: scenario.edges },
+        after: { nodes, edges },
+        region,
+        prices,
+      }),
     };
-  }, [entry, nodes, edges, region, prices]);
+  }, [entry, review, nodes, edges, region, prices]);
 
   if (!review) return null;
-  const delta = analysis.after.total - analysis.before.total;
-  const { resilienceBefore: rb, resilienceAfter: ra } = analysis;
+  const columns = review.columns ?? { before: 'Before', after: 'After' };
 
   return (
     <div
@@ -110,8 +111,8 @@ export default function ChallengeSolvedModal({ entry, onClose }: ChallengeSolved
                   <thead className="text-left text-[10px] text-ink-5">
                     <tr>
                       <th className="pb-1 font-medium">Service</th>
-                      <th className="pb-1 text-right font-medium">Fragile</th>
-                      <th className="pb-1 text-right font-medium">Resilient</th>
+                      <th className="pb-1 text-right font-medium">{columns.before}</th>
+                      <th className="pb-1 text-right font-medium">{columns.after}</th>
                     </tr>
                   </thead>
                   <tbody className="text-ink-3">
@@ -130,27 +131,20 @@ export default function ChallengeSolvedModal({ entry, onClose }: ChallengeSolved
                   </tbody>
                 </table>
                 <p className="mt-2 text-[11px] leading-relaxed text-ink-4">
-                  Resilience costs <span className="font-mono font-semibold text-ink-2">{delta >= 0 ? '+' : '−'}{formatUsd(Math.abs(delta))}/mo</span>{' '}
-                  ({analysis.before.total > 0 ? `${(analysis.after.total / analysis.before.total).toFixed(1)}×` : 'n/a'}) for the Multi-AZ RDS standby, ALB and extra instances.
+                  {review.costNarrative(analysis.before.total, analysis.after.total)}
                 </p>
-                {ra.natGateways === 0 && (
-                  <p className="mt-1.5 rounded border border-warning/30 bg-warning/5 p-2 text-[10px] leading-relaxed text-warning-ink">
-                    Your design has no NAT Gateway. If private instances need OS/package updates, add one per AZ: about{' '}
-                    <span className="font-mono">{formatUsd(analysis.nat.monthly)}/mo each</span> (hourly + 100 GB processed).
+                {analysis.metrics?.notes.map((note) => (
+                  <p key={note} className="mt-1.5 rounded border border-warning/30 bg-warning/5 p-2 text-[10px] leading-relaxed text-warning-ink">
+                    {note}
                   </p>
-                )}
+                ))}
               </div>
 
               <div className="rounded-lg border border-line bg-surface-2/40 p-3">
-                <div className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-ink-5">Resilience posture</div>
+                <div className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-ink-5">{review.metricsTitle}</div>
                 <table className="w-full text-[11px]">
                   <tbody className="text-ink-3">
-                    {[
-                      ['Availability Zones in use', String(rb.azCount), String(ra.azCount)],
-                      ['Minimum running app instances', String(rb.computeMinimum), String(ra.computeMinimum)],
-                      ['Instances with public IPs / in public subnets', String(rb.publicInstances), String(ra.publicInstances)],
-                      ['Database failover', rb.databaseMultiAz === null ? 'Local MySQL on EC2 (none)' : rb.databaseMultiAz ? 'Multi-AZ' : 'Single-AZ', ra.databaseMultiAz ? 'Multi-AZ automatic' : 'Single-AZ'],
-                    ].map(([label, before, after]) => (
+                    {(analysis.metrics?.rows ?? []).map(([label, before, after]) => (
                       <tr key={label} className="border-t border-line/70 first:border-t-0">
                         <td className="py-1.5 pr-2">{label}</td>
                         <td className="py-1.5 pr-2 text-right font-mono text-danger-ink">{before}</td>
@@ -160,7 +154,7 @@ export default function ChallengeSolvedModal({ entry, onClose }: ChallengeSolved
                   </tbody>
                 </table>
                 <p className="mt-2 text-[10px] leading-relaxed text-ink-5">
-                  Costs use ArchCraft&apos;s pricing engine on the graph you built; the &quot;fragile&quot; column is the original ShopStream topology.
+                  Costs use ArchCraft&apos;s pricing engine on the graph you built; the first column is the original starting topology.
                 </p>
               </div>
             </div>
@@ -168,7 +162,7 @@ export default function ChallengeSolvedModal({ entry, onClose }: ChallengeSolved
 
           <section>
             <h3 className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-ink-4">
-              <GraduationCap size={13} /> 3 · SAA-C03 exam trap debrief
+              <GraduationCap size={13} /> 3 · {review.debriefHeading ?? 'SAA-C03 exam trap debrief'}
             </h3>
             <div className="space-y-2">
               {review.examTraps.map((trap) => (

@@ -233,3 +233,15 @@ body,
 .shortcut-pop {
   animation: shortcut-pop 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+
+/* Edge editing: highlight the service an edge end would be reconnected to. */
+.react-flow__node.edge-reconnect-target > div {
+  outline: 2px dashed var(--color-accent);
+  outline-offset: 4px;
+  border-radius: 14px;
+}
+
+/* Edge labels and controls live outside the SVG; keep them from swallowing canvas panning. */
+.react-flow__edgelabel-renderer {
+  pointer-events: none;
+}

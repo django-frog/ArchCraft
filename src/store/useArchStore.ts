@@ -2,7 +2,6 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import {
   addEdge,
-  reconnectEdge,
   type Node,
   type Edge,
   type OnNodesChange,
@@ -14,6 +13,7 @@ import {
 import type {
   AwsNodeData,
   AwsEdgeData,
+  EdgeSide,
   CanvasViewport,
   AwsPricesFile,
   AwsServiceType,
@@ -37,6 +37,8 @@ export type AppNode = Node<AwsNodeData>;
 export type AppEdge = Edge<AwsEdgeData>;
 
 /** Realistic protocol/port defaults inferred from the two services being connected. */
+const isSide = (h: string | null | undefined): h is EdgeSide => h === 'top' || h === 'right' || h === 'bottom' || h === 'left';
+
 export function getDefaultEdgeData(targetNode?: AppNode, sourceNode?: AppNode): AwsEdgeData {
   const config = targetNode?.data.config ?? {};
   const sourceType = sourceNode?.data.serviceType;
@@ -134,9 +136,12 @@ interface ArchState {
   onNodesChange: OnNodesChange<AppNode>;
   onEdgesChange: OnEdgesChange<AppEdge>;
   onConnect: OnConnect;
-  onReconnect: (oldEdge: AppEdge, connection: Connection) => void;
+  selectEdge: (edgeId: string) => void;
   reverseEdge: (edgeId: string) => void;
   deleteEdge: (edgeId: string) => void;
+  /** Moves one end of an edge to another service node. Returns false if the move is not allowed. */
+  reattachEdge: (edgeId: string, end: 'source' | 'target', nodeId: string) => boolean;
+  resetEdgeRouting: (edgeId: string) => void;
 
   addServiceNode: (
     serviceType: AwsServiceType,
@@ -223,20 +228,84 @@ export const useArchStore = create<ArchState>()(
 
       onNodesChange: (changes) => set({ nodes: changes.applyTo(get().nodes) }),
       onEdgesChange: (changes) => set({ edges: changes.applyTo(get().edges) }),
-      onReconnect: (oldEdge, connection) =>
-        set({ edges: reconnectEdge(oldEdge, connection, get().edges) }),
+      selectEdge: (edgeId) =>
+        set({
+          edges: get().edges.map((e) => (e.selected === (e.id === edgeId) ? e : { ...e, selected: e.id === edgeId })),
+          nodes: get().nodes.map((n) => (n.selected ? { ...n, selected: false } : n)),
+          selectedEdgeId: edgeId,
+          selectedNodeId: null,
+        }),
       reverseEdge: (edgeId) =>
         set({
-          edges: get().edges.map((e) =>
-            e.id === edgeId
-              ? { ...e, source: e.target, target: e.source, sourceHandle: e.targetHandle, targetHandle: e.sourceHandle }
-              : e
-          ),
+          edges: get().edges.map((e) => {
+            if (e.id !== edgeId) return e;
+            const d = e.data;
+            const flipArrow = d?.arrow === 'start' ? 'end' : d?.arrow === 'end' || !d?.arrow ? 'start' : d.arrow;
+            return {
+              ...e,
+              source: e.target,
+              target: e.source,
+              sourceHandle: e.targetHandle,
+              targetHandle: e.sourceHandle,
+              data: {
+                ...(d as AwsEdgeData),
+                sourceSide: d?.targetSide,
+                targetSide: d?.sourceSide,
+                sourceOffset: d?.targetOffset,
+                targetOffset: d?.sourceOffset,
+                arrow: flipArrow,
+              },
+            };
+          }),
         }),
       deleteEdge: (edgeId) =>
         set({
           edges: get().edges.filter((e) => e.id !== edgeId),
           selectedEdgeId: get().selectedEdgeId === edgeId ? null : get().selectedEdgeId,
+        }),
+      reattachEdge: (edgeId, end, nodeId) => {
+        const { edges, nodes } = get();
+        const edge = edges.find((e) => e.id === edgeId);
+        const node = nodes.find((n) => n.id === nodeId);
+        if (!edge || !node || AWS_CATALOG[node.data.serviceType]?.isContainer) return false;
+        const source = end === 'source' ? nodeId : edge.source;
+        const target = end === 'target' ? nodeId : edge.target;
+        if (source === target) return false;
+        if (edges.some((e) => e.id !== edgeId && e.source === source && e.target === target)) return false;
+        set({
+          edges: edges.map((e) =>
+            e.id === edgeId
+              ? {
+                  ...e,
+                  source,
+                  target,
+                  ...(end === 'source' ? { sourceHandle: undefined } : { targetHandle: undefined }),
+                  data: {
+                    ...(e.data as AwsEdgeData),
+                    ...(end === 'source' ? { sourceSide: undefined, sourceOffset: undefined } : { targetSide: undefined, targetOffset: undefined }),
+                  },
+                }
+              : e
+          ),
+        });
+        return true;
+      },
+      resetEdgeRouting: (edgeId) =>
+        set({
+          edges: get().edges.map((e) =>
+            e.id === edgeId
+              ? {
+                  ...e,
+                  sourceHandle: undefined,
+                  targetHandle: undefined,
+                  data: {
+                    ...(e.data as AwsEdgeData),
+                    sourceSide: undefined, targetSide: undefined, sourceOffset: undefined, targetOffset: undefined,
+                    bend: undefined, stub: undefined, curvature: undefined, labelPos: undefined,
+                  },
+                }
+              : e
+          ),
         }),
       onConnect: (connection: Connection) => {
         const targetNode = get().nodes.find((node) => node.id === connection.target);
@@ -246,7 +315,11 @@ export const useArchStore = create<ArchState>()(
             {
               ...connection,
               type: 'smoothstep',
-              data: getDefaultEdgeData(targetNode, sourceNode),
+              data: {
+                ...getDefaultEdgeData(targetNode, sourceNode),
+                ...(isSide(connection.sourceHandle) ? { sourceSide: connection.sourceHandle } : {}),
+                ...(isSide(connection.targetHandle) ? { targetSide: connection.targetHandle } : {}),
+              },
             },
             get().edges
           ),

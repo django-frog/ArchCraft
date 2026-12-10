@@ -1,5 +1,5 @@
 import type { AppNode, AppEdge } from '../store/useArchStore';
-import type { CanvasViewport, SecurityGroup } from '../types/architecture';
+import { EDGE_STYLE_KEYS, type CanvasViewport, type SecurityGroup } from '../types/architecture';
 import { AWS_CATALOG, AWS_REGIONS } from '../data/awsCatalog';
 import { compressToEncodedURIComponent, decompressFromEncodedURIComponent } from 'lz-string';
 
@@ -83,6 +83,7 @@ export function serializeProject(params: {
       port: e.data?.port || '443',
       label: e.data?.label || `${e.data?.protocol || 'TCP'} :${e.data?.port || '443'}`,
       ...(e.data?.relationship ? { relationship: e.data.relationship } : {}),
+      ...Object.fromEntries(EDGE_STYLE_KEYS.filter((k) => e.data?.[k] !== undefined).map((k) => [k, e.data?.[k]])),
     },
   }));
 

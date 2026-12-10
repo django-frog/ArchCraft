@@ -164,7 +164,10 @@ export interface AwsNodeData extends Record<string, unknown> {
   notes?: string;
 }
 
-export type EdgePathStyle = 'smooth' | 'curved' | 'straight';
+export type EdgePathStyle = 'smooth' | 'step' | 'curved' | 'straight';
+export type EdgeLineStyle = 'solid' | 'dashed' | 'dotted';
+export type EdgeArrow = 'end' | 'start' | 'both' | 'none';
+export type EdgeSide = 'top' | 'right' | 'bottom' | 'left';
 
 export interface AwsEdgeData extends Record<string, unknown> {
   protocol: string;
@@ -172,11 +175,34 @@ export interface AwsEdgeData extends Record<string, unknown> {
   label?: string;
   /** Distinguishes normal traffic from event fan-out / redrive relationships. */
   relationship?: EdgeRelationship;
-  /** Line shape; right-angle by default. */
+  /** Line shape; rounded right-angle by default. */
   pathStyle?: EdgePathStyle;
-  /** Where the right-angle bend sits between the two nodes (0-1, default 0.5). */
+  lineStyle?: EdgeLineStyle;
+  /** Stroke width in px (default 1.75). */
+  width?: number;
+  /** Stroke colour; theme default when unset. */
+  color?: string;
+  arrow?: EdgeArrow;
+  /** Connection points. Unset means "face the other node". */
+  sourceSide?: EdgeSide;
+  targetSide?: EdgeSide;
+  /** Position along the chosen side (0-1). */
+  sourceOffset?: number;
+  targetOffset?: number;
+  /** Where the middle segment sits between the nodes (0-1, default 0.5). */
   bend?: number;
+  /** Length of the exit segment when the route has to loop around (px). */
+  stub?: number;
+  /** Curve tension for curved edges (0.1-1). */
+  curvature?: number;
+  /** Label position along the edge (0-1); unset places it above the longest horizontal run. */
+  labelPos?: number;
 }
+
+export const EDGE_STYLE_KEYS = [
+  'pathStyle', 'lineStyle', 'width', 'color', 'arrow', 'sourceSide', 'targetSide',
+  'sourceOffset', 'targetOffset', 'bend', 'stub', 'curvature', 'labelPos',
+] as const;
 
 /** Exact React Flow camera framing, persisted so exports and shared links restore the same view. */
 export interface CanvasViewport {

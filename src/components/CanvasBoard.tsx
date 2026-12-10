@@ -5,7 +5,6 @@ import {
   BackgroundVariant,
   ConnectionLineType,
   ConnectionMode,
-  MarkerType,
   Controls,
   MiniMap,
   ReactFlow,
@@ -169,7 +168,6 @@ function CanvasBoardInner({
   const onNodesChange = useArchStore((s) => s.onNodesChange);
   const onEdgesChange = useArchStore((s) => s.onEdgesChange);
   const onConnect = useArchStore((s) => s.onConnect);
-  const onReconnect = useArchStore((s) => s.onReconnect);
   const addServiceNode = useArchStore((s) => s.addServiceNode);
   const setNodeParent = useArchStore((s) => s.setNodeParent);
   const setViewport = useArchStore((s) => s.setViewport);
@@ -331,9 +329,8 @@ function CanvasBoardInner({
           onNodesChange={readOnly ? undefined : onNodesChange}
           onEdgesChange={readOnly ? undefined : onEdgesChange}
           onConnect={readOnly ? undefined : onConnect}
-          onReconnect={readOnly ? undefined : onReconnect}
           connectionRadius={48}
-          reconnectRadius={24}
+          elevateEdgesOnSelect
           connectionLineType={ConnectionLineType.SmoothStep}
           autoPanOnConnect
           isValidConnection={isValidConnection}
@@ -346,7 +343,7 @@ function CanvasBoardInner({
           nodesDraggable={!readOnly}
           nodesConnectable={!readOnly}
           elementsSelectable={!readOnly}
-          edgesReconnectable={!readOnly}
+          edgesReconnectable={false}
           forceColorMode={theme}
           connectionMode={ConnectionMode.Loose}
           deleteKeyCode={null}
@@ -355,7 +352,7 @@ function CanvasBoardInner({
           fitViewOptions={{ padding: 0.18 }}
           minZoom={0.2}
           maxZoom={1.8}
-          defaultEdgeOptions={{ type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 } }}
+          defaultEdgeOptions={{ type: 'smoothstep', zIndex: 300 }}
         >
           <Background variant={BackgroundVariant.Dots} gap={22} size={1} color={runtime.gridDot} />
           {!focusMode && (

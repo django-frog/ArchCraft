@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { CHALLENGES, getChallenge, type ChallengeEntry } from '../data/challengeRegistry';
 import { useArchStore } from '../store/useArchStore';
+import { confirmDialog } from '../store/useConfirmStore';
 import ChallengeSolvedModal from './ChallengeSolvedModal';
 
 type Tab = 'scenario' | 'checklist' | 'hints';
@@ -97,8 +98,14 @@ function ActiveChallenge({ entry, onSelect, onClose }: { entry: ChallengeEntry }
   );
   const passedCount = evaluation.checks.filter((check) => check.passed).length;
 
-  const resetChallenge = () => {
-    if (!window.confirm('Reset the challenge? Your current canvas will be replaced with the original broken architecture.')) return;
+  const resetChallenge = async () => {
+    const ok = await confirmDialog({
+      title: 'Reset the challenge?',
+      message: 'Your current canvas will be replaced with the original broken architecture. This cannot be undone.',
+      confirmLabel: 'Reset challenge',
+      danger: true,
+    });
+    if (!ok) return;
     loadScenario(entry.createScenario());
     setSubmitted(false);
     setReviewOpen(false);

@@ -16,6 +16,8 @@ import { getChallenge } from './data/challengeRegistry';
 import { useArchStore } from './store/useArchStore';
 import { useUiStore } from './store/useUiStore';
 import { applyTheme } from './theme';
+import ConfirmHost from './components/ui/ConfirmHost';
+import { confirmDialog } from './store/useConfirmStore';
 import { decodeProjectFromUrlHash, parseAndValidateProject } from './utils/projectSerializer';
 
 interface HashBanner {
@@ -183,7 +185,7 @@ export default function App() {
   };
 
   // An empty id returns to the challenge list without touching the canvas.
-  const selectChallenge = (id: string) => {
+  const selectChallenge = async (id: string) => {
     const challenge = getChallenge(id);
     if (!challenge) {
       setActiveChallengeId(null);
@@ -191,7 +193,12 @@ export default function App() {
     }
     if (
       useArchStore.getState().nodes.length > 0 &&
-      !window.confirm(`Start "${challenge.title}"? This replaces everything on the current canvas.`)
+      !(await confirmDialog({
+        title: 'Start this challenge?',
+        message: `"${challenge.title}" replaces everything on the current canvas. Export your work first if you want to keep it.`,
+        confirmLabel: 'Start challenge',
+        danger: true,
+      }))
     ) {
       return;
     }
@@ -270,6 +277,7 @@ export default function App() {
             onOpenSecurityGroups={() => setSecurityGroupsOpen(true)}
           />
         )}
+        <ConfirmHost />
         {!readOnly && securityGroupsOpen && <SecurityGroupModal onClose={() => setSecurityGroupsOpen(false)} />}
         {!readOnly && exportOpen && <ExportModal onClose={() => setExportOpen(false)} />}
 

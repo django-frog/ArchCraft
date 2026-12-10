@@ -197,11 +197,14 @@ export interface AwsEdgeData extends Record<string, unknown> {
   curvature?: number;
   /** Label position along the edge (0-1); unset places it above the longest horizontal run. */
   labelPos?: number;
+  /** Free offset of the label from its spot on the edge, in px (set by dragging the label). */
+  labelDx?: number;
+  labelDy?: number;
 }
 
 export const EDGE_STYLE_KEYS = [
   'pathStyle', 'lineStyle', 'width', 'color', 'arrow', 'sourceSide', 'targetSide',
-  'sourceOffset', 'targetOffset', 'bend', 'stub', 'curvature', 'labelPos',
+  'sourceOffset', 'targetOffset', 'bend', 'stub', 'curvature', 'labelPos', 'labelDx', 'labelDy',
 ] as const;
 
 /** Exact React Flow camera framing, persisted so exports and shared links restore the same view. */

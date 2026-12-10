@@ -206,6 +206,16 @@ export default function EdgeInspector({ edge, nodes, onUpdate, onUpdateMeta }: E
           </>
         )}
         <Slider label="Label position along the edge" value={edge.data?.labelPos ?? 0.5} min={0.1} max={0.9} step={0.05} onChange={(labelPos) => onUpdate(edge.id, { labelPos })} />
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[10px] leading-relaxed text-ink-5">Drag the label on the canvas to place it anywhere near the line.</span>
+          <button
+            type="button"
+            onClick={() => onUpdate(edge.id, { labelPos: undefined, labelDx: undefined, labelDy: undefined })}
+            className="shrink-0 rounded-md border border-line-strong bg-surface-2 px-2 py-1 text-[10px] text-ink-3 hover:bg-surface-3"
+          >
+            Reset label
+          </button>
+        </div>
         <p className="text-[10px] leading-relaxed text-ink-5">
           Tip: select an edge on the canvas and drag its end dots around a node, drag the diamond to move the bend, or drop an end on another service to reconnect.
         </p>

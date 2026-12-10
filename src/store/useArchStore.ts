@@ -301,7 +301,7 @@ export const useArchStore = create<ArchState>()(
                   data: {
                     ...(e.data as AwsEdgeData),
                     sourceSide: undefined, targetSide: undefined, sourceOffset: undefined, targetOffset: undefined,
-                    bend: undefined, stub: undefined, curvature: undefined, labelPos: undefined,
+                    bend: undefined, stub: undefined, curvature: undefined, labelPos: undefined, labelDx: undefined, labelDy: undefined,
                   },
                 }
               : e

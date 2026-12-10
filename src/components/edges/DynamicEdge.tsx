@@ -35,6 +35,8 @@ const DEFAULT_STROKE = 'var(--xy-edge-stroke, var(--xy-edge-stroke-default))';
 
 /** Layer above containers and service cards so every edge stays visible and clickable. */
 const Z_LABEL = 400;
+const LABEL_LIFT = 15;
+const LABEL_MAX_REACH = 180;
 const Z_CONTROLS = 1100;
 
 function DynamicEdge({ id, source, target, data, selected }: EdgeProps<AppEdge>) {
@@ -81,19 +83,27 @@ function DynamicEdge({ id, source, target, data, selected }: EdgeProps<AppEdge>)
   let path: string;
   let spot: Pt;
   let bendHandle: ReturnType<typeof orthRoute>['bend'];
+  let sample: (t: number) => Pt;
   if (style === 'curved') {
     const curve = cubicCurve(a, b, data?.curvature ?? 0.5);
     path = cubicPath(curve);
-    spot = cubicPoint(curve, data?.labelPos ?? 0.5);
+    sample = (t) => cubicPoint(curve, t);
+    spot = sample(data?.labelPos ?? 0.5);
   } else if (style === 'straight') {
     path = `M ${a.x} ${a.y} L ${b.x} ${b.y}`;
-    spot = pointAlong([a, b], data?.labelPos ?? 0.5);
+    sample = (t) => pointAlong([a, b], t);
+    spot = sample(data?.labelPos ?? 0.5);
   } else {
     const route = orthRoute(a, b, data?.bend ?? 0.5, data?.stub ?? 24);
     path = polylinePath(route.points, style === 'smooth' ? 10 : 0);
+    sample = (t) => pointAlong(route.points, t);
     spot = labelSpot(route.points, data?.labelPos);
     bendHandle = route.bend;
   }
+  // The label sits centred on its spot plus an offset; by default just above the line.
+  const labelDx = data?.labelDx ?? 0;
+  const labelDy = data?.labelDy ?? -LABEL_LIFT;
+  const labelAt = { x: spot.x + labelDx, y: spot.y + labelDy };
 
   const label = data?.label?.trim();
   const canEdit = !readOnly;
@@ -169,6 +179,52 @@ function DynamicEdge({ id, source, target, data, selected }: EdgeProps<AppEdge>)
     el.addEventListener('pointerup', up);
   };
 
+  /** Drag the label anywhere near the edge; it remembers where along the line and how far off it sits. */
+  const labelDragged = useRef(false);
+  const onLabelDown = (event: ReactPointerEvent) => {
+    if (!canEdit || editing) return;
+    const el = event.currentTarget as HTMLElement;
+    el.setPointerCapture(event.pointerId);
+    labelDragged.current = false;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const move = (e: PointerEvent) => {
+      if (!labelDragged.current && Math.hypot(e.clientX - startX, e.clientY - startY) < 4) return;
+      labelDragged.current = true;
+      const p = screenToFlowPosition({ x: e.clientX, y: e.clientY });
+      let bestT = 0.5;
+      let bestD = Infinity;
+      for (let i = 0; i <= 80; i += 1) {
+        const q = sample(i / 80);
+        const d = Math.hypot(p.x - q.x, p.y - q.y);
+        if (d < bestD) {
+          bestD = d;
+          bestT = i / 80;
+        }
+      }
+      const base = sample(bestT);
+      let dx = p.x - base.x;
+      let dy = p.y - base.y;
+      const reach = Math.hypot(dx, dy);
+      if (reach > LABEL_MAX_REACH) {
+        dx = (dx / reach) * LABEL_MAX_REACH;
+        dy = (dy / reach) * LABEL_MAX_REACH;
+      }
+      // Close to the default spot just above the line: snap back to it.
+      if (Math.abs(dx) < 6 && Math.abs(dy + LABEL_LIFT) < 6) {
+        updateEdgeData(id, { labelPos: Math.round(bestT * 100) / 100, labelDx: undefined, labelDy: undefined });
+        return;
+      }
+      updateEdgeData(id, { labelPos: Math.round(bestT * 100) / 100, labelDx: Math.round(dx), labelDy: Math.round(dy) });
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+  };
+
   const cycleStyle = () => updateEdgeData(id, { pathStyle: STYLE_ORDER[(STYLE_ORDER.indexOf(style) + 1) % STYLE_ORDER.length], bend: undefined });
 
   const dot = 'absolute h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-canvas bg-accent shadow-md';
@@ -197,7 +253,7 @@ function DynamicEdge({ id, source, target, data, selected }: EdgeProps<AppEdge>)
         {(label || editing) && (
           <div
             className="nodrag nopan pointer-events-auto absolute"
-            style={{ left: spot.x, top: spot.y, transform: 'translate(-50%, calc(-100% - 6px))', zIndex: Z_LABEL }}
+            style={{ left: labelAt.x, top: labelAt.y, transform: 'translate(-50%, -50%)', zIndex: Z_LABEL }}
           >
             {editing ? (
               <input
@@ -216,14 +272,17 @@ function DynamicEdge({ id, source, target, data, selected }: EdgeProps<AppEdge>)
             ) : (
               <button
                 type="button"
-                onClick={() => selectEdge(id)}
+                onPointerDown={onLabelDown}
+                onClick={() => {
+                  if (!labelDragged.current) selectEdge(id);
+                }}
                 onDoubleClick={() => {
                   if (!canEdit) return;
                   setDraft(data?.label ?? '');
                   setEditing(true);
                 }}
-                title={`${label} (double-click to edit)`}
-                className={`max-w-[180px] cursor-pointer truncate rounded-md border px-1.5 py-0.5 text-[10px] font-medium leading-tight shadow-sm ${
+                title={canEdit ? `${label} — drag to move, double-click to edit` : label}
+                className={`max-w-[180px] touch-none select-none ${canEdit ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} truncate rounded-md border px-1.5 py-0.5 text-[10px] font-medium leading-tight shadow-sm ${
                   selected ? 'border-accent bg-surface text-accent' : 'border-line-strong/70 bg-surface/95 text-ink-3 hover:border-accent/60 hover:text-ink'
                 }`}
               >
@@ -243,7 +302,7 @@ function DynamicEdge({ id, source, target, data, selected }: EdgeProps<AppEdge>)
                   setEditing(true);
                 }}
                 className="nodrag nopan pointer-events-auto absolute rounded-md border border-dashed border-accent/60 bg-surface px-1.5 py-0.5 text-[10px] text-accent hover:bg-surface-3"
-                style={{ left: spot.x, top: spot.y, transform: 'translate(-50%, calc(-100% - 6px))', zIndex: Z_CONTROLS }}
+                style={{ left: labelAt.x, top: labelAt.y, transform: 'translate(-50%, -50%)', zIndex: Z_CONTROLS }}
               >
                 + label
               </button>

@@ -2,6 +2,7 @@ import type { AppEdge, AppNode } from '../store/useArchStore';
 import type { AwsPricesFile, SecurityGroup } from '../types/architecture';
 import { evaluateChallenge01, summarizeResilience } from '../utils/challenge01Evaluator';
 import { evaluateChallenge04 } from '../utils/challenge04Evaluator';
+import { evaluateChallenge13, summarizeS3 } from '../utils/challenge13Evaluator';
 import { evaluateChallenge12, summarizeStorage } from '../utils/challenge12Evaluator';
 import { evaluateChallenge11, meterChallenge11, summarizePacketPath } from '../utils/challenge11Evaluator';
 import { evaluateChallenge10, meterChallenge10, summarizeRightSizing } from '../utils/challenge10Evaluator';
@@ -58,6 +59,13 @@ import {
   CHALLENGE_08_SYMPTOMS,
   createChallenge08Scenario,
 } from './challenge08';
+import {
+  CHALLENGE_13_GOALS,
+  CHALLENGE_13_HINTS,
+  CHALLENGE_13_METADATA,
+  CHALLENGE_13_SYMPTOMS,
+  createChallenge13Scenario,
+} from './challenge13';
 import {
   CHALLENGE_12_GOALS,
   CHALLENGE_12_HINTS,
@@ -712,7 +720,55 @@ const challenge12: ChallengeEntry = {
   },
 };
 
-export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04, challenge05, challenge06, challenge07, challenge08, challenge09, challenge10, challenge11, challenge12];
+const challenge13: ChallengeEntry = {
+  ...CHALLENGE_13_METADATA,
+  symptoms: [...CHALLENGE_13_SYMPTOMS],
+  goals: [...CHALLENGE_13_GOALS],
+  hints: [...CHALLENGE_13_HINTS],
+  createScenario: createChallenge13Scenario,
+  evaluate: ({ nodes, region }) => evaluateChallenge13(nodes, region),
+  debrief: [
+    { heading: 'Public hosting is a deliberate, narrow exception', body: 'A public S3 website needs website hosting, Block Public Access relaxed on that one bucket, and a bucket policy. Grant only s3:GetObject to Principal *: allowing s3:PutObject or s3:* lets anyone on the internet upload, overwrite or delete. For production sites prefer CloudFront with Origin Access Control and keep the bucket private.' },
+    { heading: 'Replication needs versioning on both sides', body: 'S3 Replication (CRR for different Regions, SRR for the same Region) copies new objects asynchronously and requires versioning on the source and destination buckets. Existing objects need S3 Batch Replication. Versioning also protects against accidental deletes: a delete only adds a delete marker, and MFA Delete can harden it further.' },
+    { heading: 'Lifecycle rules automate cost optimization', body: 'Lifecycle transitions move objects down the storage classes by age: Standard to Standard-IA after at least 30 days, then Glacier tiers. Glacier Deep Archive is the cheapest class for archives read about once or twice a year, with a 180-day minimum charge and hours-long retrieval. If access patterns are unknown, Intelligent-Tiering moves objects automatically.' },
+  ],
+  solvedReview: {
+    title: 'Challenge Solved — Hardened, Replicated and Tiered',
+    subtitle: 'Public assets are read-only, audit logs are private and versioned, replicated to Frankfurt and tiered down automatically.',
+    debriefHeading: 'SAA-C03 S3 debrief',
+    columns: { before: 'Start', after: 'Now' },
+    metricsTitle: 'S3 posture',
+    comparison: [
+      { topic: 'media-public-assets', before: 'No hosting, no policy: 403 for everyone.', after: 'Website hosting plus Allow * s3:GetObject only.' },
+      { topic: 'compliance-audit-logs', before: 'Public access possible, no versioning.', after: 'Block Public Access and versioning on.' },
+      { topic: 'Disaster recovery', before: 'Single copy in eu-west-1.', after: 'Cross-Region Replication to eu-central-1.' },
+      { topic: 'Storage cost', before: 'Everything in S3 Standard forever.', after: 'Standard-IA at 30 days, Deep Archive at 90 days.' },
+    ],
+    examTraps: [
+      { heading: 'Versioning first, then replication', body: 'You cannot enable replication on a bucket without versioning, and the destination needs it as well. A question where replication "fails to save" usually has versioning off on one side.' },
+      { heading: 'Public read is not public write', body: 'Static website scenarios want s3:GetObject for Principal "*". Any answer that grants s3:* or PutObject publicly is wrong, and Block Public Access must be off on that bucket for the policy to apply.' },
+      { heading: 'Lifecycle minimums', body: 'Standard to Standard-IA or One Zone-IA needs at least 30 days. IA classes have a 30-day minimum storage charge, Glacier Flexible 90 days and Deep Archive 180 days, so do not transition short-lived objects.' },
+    ],
+    metrics: ({ before, after, region }) => {
+      const b = summarizeS3(before.nodes, region);
+      const a = summarizeS3(after.nodes, region);
+      return {
+        rows: [
+          ['Media bucket access', b.mediaAccess, a.mediaAccess],
+          ['Audit logs exposure', b.logsBlock, a.logsBlock],
+          ['Versioning (source / replica)', b.versioning, a.versioning],
+          ['Replication', b.replication, a.replication],
+          ['Lifecycle', b.lifecycle, a.lifecycle],
+        ],
+        notes: [],
+      };
+    },
+    costNarrative: (b, a) =>
+      `The estimate changes by ${a >= b ? '+' : '−'}${formatUsd(Math.abs(a - b))}/mo, mostly inter-region replication transfer. Lifecycle savings on aged logs are not included in this simple estimate.`,
+  },
+};
+
+export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04, challenge05, challenge06, challenge07, challenge08, challenge09, challenge10, challenge11, challenge12, challenge13];
 
 export const getChallenge = (id: string | null | undefined): ChallengeEntry | undefined =>
   CHALLENGES.find((challenge) => challenge.id === id);

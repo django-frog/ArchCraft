@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Plus, Settings2, Trash2 } from 'lucide-react';
-import { AWS_CATALOG, getAvailabilityZones } from '../../data/awsCatalog';
+import { S3_LIFECYCLE_CLASSES, S3_POLICY_OPTIONS, S3_PROJECT_REGION, S3_VERSIONING_OPTIONS, lifecycleRulesOf } from '../../data/s3Config';
+import { AWS_CATALOG, AWS_REGIONS, getAvailabilityZones } from '../../data/awsCatalog';
 import { EC2_FAMILY_OPTIONS, EC2_SIZE_OPTIONS, PURCHASING_MODEL_OPTIONS } from '../../data/ec2Pricing';
 import { getRegionRates } from '../../data/pricingData';
 import { getNodeCostEstimate } from '../../utils/natTraffic';
@@ -14,7 +15,7 @@ import {
   type SubnetCidrRef,
 } from '../../utils/cidrValidator';
 
-type FieldType = 'text' | 'number' | 'select' | 'checkbox' | 'routes' | 'range' | 'nacl-rules' | 'forwarding-rules' | 'string-list' | 'subnet-multi' | 'route-table-multi' | 'az-multi';
+type FieldType = 'text' | 'number' | 'select' | 'checkbox' | 'routes' | 'range' | 'nacl-rules' | 'forwarding-rules' | 'string-list' | 'subnet-multi' | 'route-table-multi' | 'az-multi' | 'node-select' | 'lifecycle-rules';
 
 interface ConfigField {
   key: string;
@@ -28,6 +29,8 @@ interface ConfigField {
   onlyIfSet?: boolean;
   /** Hide the field when this returns true for the node's config. */
   hideWhen?: (config: Record<string, any>) => boolean;
+  /** For node-select: the service type of the nodes offered as choices. */
+  nodeType?: AwsServiceType;
 }
 
 const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
@@ -343,9 +346,14 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
       key: 'bucketPolicy',
       label: 'Bucket Policy',
       type: 'select',
-      options: ['None', 'PublicReadGetObject (*)', 'CloudFront OAC only', 'Federated role only'],
+      options: S3_POLICY_OPTIONS,
     },
     { key: 'encryption', label: 'Encryption at Rest', type: 'select', options: ['none', 'SSE-S3', 'SSE-KMS'] },
+    { key: 'bucketRegion', label: 'Bucket Region', type: 'select', options: [S3_PROJECT_REGION, ...Object.keys(AWS_REGIONS)], onlyIfSet: true },
+    { key: 'staticWebsiteHosting', label: 'Static website hosting', type: 'checkbox', onlyIfSet: true },
+    { key: 'versioning', label: 'Bucket Versioning', type: 'select', options: S3_VERSIONING_OPTIONS, onlyIfSet: true },
+    { key: 'replicationDestinationId', label: 'Replicate to (Cross-Region Replication)', type: 'node-select', nodeType: 's3', onlyIfSet: true },
+    { key: 'lifecycleRules', label: 'Lifecycle transitions', type: 'lifecycle-rules', onlyIfSet: true },
   ],
   'customer-gateway': [
     { key: 'onPremCidr', label: 'On-premises CIDR', type: 'text' },
@@ -542,6 +550,35 @@ function ForwardingRulesEditor({ rules, onChange }: { rules: Array<{ id: string;
           </div>
         ))}
         {rules.length === 0 && <p className="text-[10px] text-ink-6">No forwarding rules configured.</p>}
+      </div>
+    </div>
+  );
+}
+
+function LifecycleRulesEditor({ rules, onChange }: { rules: Array<{ id: string; storageClass: string; days: number }>; onChange: (rules: Array<{ id: string; storageClass: string; days: number }>) => void }) {
+  const update = (index: number, patch: Partial<{ storageClass: string; days: number }>) => onChange(rules.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  return (
+    <div>
+      <div className="mb-1 flex items-center justify-between text-[10px] text-ink-5">
+        <span>Lifecycle transitions (from S3 Standard)</span>
+        <button type="button" className="flex items-center gap-1 rounded border border-line-strong px-1.5 py-0.5 text-accent-hover hover:border-accent"
+          onClick={() => onChange([...rules, { id: `lc-${Date.now().toString(36)}`, storageClass: 'Standard-IA', days: Math.max(0, ...rules.map((r) => r.days)) + 30 }])}>
+          <Plus size={10} /> Add transition
+        </button>
+      </div>
+      <div className="space-y-1.5">
+        {rules.map((rule, index) => (
+          <div key={rule.id} className="flex items-center gap-1.5 rounded border border-line-strong/60 bg-surface-2 p-1.5">
+            <span className="text-[9px] text-ink-5">After</span>
+            <input type="number" min={0} className={`${fieldClass} w-16`} value={rule.days} aria-label={`Lifecycle transition ${index + 1} days`} onChange={(e) => update(index, { days: Number(e.target.value) })} />
+            <span className="text-[9px] text-ink-5">days →</span>
+            <select className={`${fieldClass} min-w-0 flex-1`} value={rule.storageClass} aria-label={`Lifecycle transition ${index + 1} storage class`} onChange={(e) => update(index, { storageClass: e.target.value })}>
+              {S3_LIFECYCLE_CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <button type="button" className="rounded border border-line-strong p-1 text-ink-4 hover:border-danger hover:text-danger" aria-label={`Remove lifecycle transition ${index + 1}`} onClick={() => onChange(rules.filter((_, i) => i !== index))}><Trash2 size={10} /></button>
+          </div>
+        ))}
+        {rules.length === 0 && <p className="text-[10px] text-ink-6">No transitions: objects stay in S3 Standard forever.</p>}
       </div>
     </div>
   );
@@ -914,6 +951,25 @@ export default function NodeConfigFields({ node, onUpdateConfig, onUpdateLabel }
                   ownSubnetId={ownSubnetId}
                   onChange={(ids) => onUpdateConfig(node.id, { subnetIds: ids })}
                 />
+              );
+            }
+
+            if (field.type === 'node-select') {
+              const choices = nodes.filter((n) => n.id !== node.id && n.data.serviceType === field.nodeType);
+              return (
+                <label key={field.key} className="block space-y-1">
+                  <span className="block text-[10px] text-ink-5">{field.label}</span>
+                  <select className={fieldClass} value={String(value ?? '')} onChange={(e) => updateField(field.key, e.target.value)}>
+                    <option value="">None</option>
+                    {choices.map((n) => <option key={n.id} value={n.id}>{n.data.label}</option>)}
+                  </select>
+                </label>
+              );
+            }
+
+            if (field.type === 'lifecycle-rules') {
+              return (
+                <LifecycleRulesEditor key={field.key} rules={lifecycleRulesOf(value)} onChange={(rules) => updateField(field.key, rules)} />
               );
             }
 

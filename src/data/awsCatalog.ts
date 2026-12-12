@@ -6,6 +6,7 @@ import type {
   ServiceDefinition,
 } from '../types/architecture';
 import { BUILTIN_REGION_RATES } from './pricingData';
+import { S3_PROJECT_REGION } from './s3Config';
 import { PURCHASING_MODELS, effectiveInstanceType, familyHourlyRate } from './ec2Pricing';
 
 export const AWS_REGIONS: Record<string, { name: string }> = {
@@ -888,6 +889,12 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
       publicAccessBlock: true,
       bucketPolicy: 'None',
       encryption: 'SSE-S3',
+      bucketRegion: S3_PROJECT_REGION,
+      versioning: 'Disabled',
+      staticWebsiteHosting: false,
+      /** Node id of the bucket this one replicates to (Cross-Region Replication); empty means none. */
+      replicationDestinationId: '',
+      lifecycleRules: [],
     },
     calculateMonthlyCost: (cfg, rates) => {
       const storageClass = String(cfg.storageClass || 'Standard');
@@ -906,11 +913,15 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
       const getThousands = Math.max(0, Number(cfg.getRequestsThousands || 0));
       const internetEgressGb = Math.max(0, Number(cfg.internetEgressGb || 0));
       const billableEgressGb = Math.max(0, internetEgressGb - 100);
+      const replicates = String(cfg.replicationDestinationId || '') !== '';
       return estimate([
         {
           label: `${storageClass} storage (${storageGb} GB × ${rateLabel(storageRate)}/GB-mo)`,
           amount: storageGb * storageRate,
         },
+        ...(replicates
+          ? [{ label: `Replication data transfer (${storageGb} GB × $0.0200/GB inter-region)`, amount: storageGb * 0.02 }]
+          : []),
         {
           label: `PUT/COPY/POST requests (${putThousands}K × ${rateLabel(putRequestRate)}/1K)`,
           amount: putThousands * putRequestRate,

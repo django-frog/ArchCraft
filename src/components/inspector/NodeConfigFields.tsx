@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Plus, Settings2, Trash2 } from 'lucide-react';
 import { AWS_CATALOG, getAvailabilityZones } from '../../data/awsCatalog';
+import { EC2_FAMILY_OPTIONS, EC2_SIZE_OPTIONS, PURCHASING_MODEL_OPTIONS } from '../../data/ec2Pricing';
 import { getRegionRates } from '../../data/pricingData';
 import { getNodeCostEstimate } from '../../utils/natTraffic';
 import { routeTablesIn } from '../../utils/vpcGraph';
@@ -115,6 +116,9 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
       type: 'select',
       options: ['On-Demand', '1-Yr Savings Plan (-28%)'],
     },
+    { key: 'instanceFamily', label: 'Instance Family', type: 'select', options: EC2_FAMILY_OPTIONS, onlyIfSet: true },
+    { key: 'instanceSize', label: 'Instance Size (used with family)', type: 'select', options: EC2_SIZE_OPTIONS, onlyIfSet: true },
+    { key: 'purchasingModel', label: 'Purchasing Model', type: 'select', options: PURCHASING_MODEL_OPTIONS, onlyIfSet: true },
     { key: 'count', label: 'Instance Count', type: 'number', step: 1 },
     { key: 'os', label: 'Operating System', type: 'select', options: ['Linux', 'Windows'] },
     { key: 'rootVolumeGb', label: 'Root EBS Volume (GB, gp3)', type: 'number', step: 1 },

@@ -2,6 +2,7 @@ import type { AppEdge, AppNode } from '../store/useArchStore';
 import type { AwsPricesFile, SecurityGroup } from '../types/architecture';
 import { evaluateChallenge01, summarizeResilience } from '../utils/challenge01Evaluator';
 import { evaluateChallenge04 } from '../utils/challenge04Evaluator';
+import { evaluateChallenge10, meterChallenge10, summarizeRightSizing } from '../utils/challenge10Evaluator';
 import { evaluateChallenge09, summarizeResidency } from '../utils/challenge09Evaluator';
 import { evaluateChallenge08, summarizeOps } from '../utils/challenge08Evaluator';
 import { evaluateChallenge07, summarizeServerless } from '../utils/challenge07Evaluator';
@@ -56,6 +57,13 @@ import {
   createChallenge08Scenario,
 } from './challenge08';
 import {
+  CHALLENGE_10_GOALS,
+  CHALLENGE_10_HINTS,
+  CHALLENGE_10_METADATA,
+  CHALLENGE_10_SYMPTOMS,
+  createChallenge10Scenario,
+} from './challenge10';
+import {
   CHALLENGE_09_GOALS,
   CHALLENGE_09_HINTS,
   CHALLENGE_09_METADATA,
@@ -78,6 +86,15 @@ export interface ChallengeContext {
   securityGroups: SecurityGroup[];
   /** The region currently selected in the toolbar. */
   region: string;
+  /** Loaded AWS price file, or null when the built-in rates apply. */
+  prices: AwsPricesFile | null;
+}
+
+export interface ChallengeMeterItem {
+  label: string;
+  value: string;
+  detail?: string;
+  tone: 'ok' | 'warn' | 'bad';
 }
 
 export interface ChallengeCopyBlock {
@@ -120,6 +137,8 @@ export interface ChallengeEntry {
   hints: Array<{ tier: string; text: string }>;
   createScenario: () => ChallengeScenarioGraph;
   evaluate: (ctx: ChallengeContext) => ChallengeEvaluation;
+  /** Optional live readouts (for example cost and SLA) shown above the checklist. */
+  meter?: (ctx: ChallengeContext) => ChallengeMeterItem[];
   /** Short explanation shown in the checklist once the challenge is solved. */
   debrief?: ChallengeCopyBlock[];
   solvedReview?: ChallengeSolvedReview;
@@ -535,7 +554,55 @@ const challenge09: ChallengeEntry = {
   },
 };
 
-export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04, challenge05, challenge06, challenge07, challenge08, challenge09];
+const challenge10: ChallengeEntry = {
+  ...CHALLENGE_10_METADATA,
+  symptoms: [...CHALLENGE_10_SYMPTOMS],
+  goals: [...CHALLENGE_10_GOALS],
+  hints: [...CHALLENGE_10_HINTS],
+  createScenario: createChallenge10Scenario,
+  evaluate: ({ nodes, region, prices }) => evaluateChallenge10(nodes, region, prices),
+  meter: ({ nodes, region, prices }) => meterChallenge10(nodes, region, prices),
+  debrief: [
+    { heading: 'Pick the family by resource shape', body: 'General Purpose (M, T) balances CPU and memory for web and app tiers. Compute Optimized (C) has a high CPU-to-memory ratio for batch, encoding and HPC. Memory Optimized (R, X) has high memory per vCPU for in-memory caches and databases. Right-sizing starts with the bottleneck resource, not with the biggest instance.' },
+    { heading: 'Pick the purchasing model by load shape', body: 'Reserved Instances and Savings Plans trade a 1 or 3 year commitment for a 30–70% discount, ideal for steady 24/7 baselines. Compute Savings Plans stay flexible across families, Regions and Fargate/Lambda. Spot offers up to 90% off for interruptible, stateless or checkpointed work. On-Demand is for spiky or unknown load and short-term needs.' },
+    { heading: 'Spot needs fault tolerance', body: 'AWS can reclaim Spot capacity with a two minute warning. Batch jobs that checkpoint, queue workers and stateless fleets cope well. Web tiers that must stay up and in-memory stores that hold sessions do not, so the SLA protects them from Spot.' },
+  ],
+  solvedReview: {
+    title: 'Challenge Solved — Right-Sized and Under Budget',
+    subtitle: 'Each workload now runs on the family that matches its shape and the purchasing model that matches its load.',
+    debriefHeading: 'SAA-C03 cost optimization debrief',
+    columns: { before: 'Start', after: 'Now' },
+    metricsTitle: 'Cost & SLA',
+    comparison: [
+      { topic: 'Web Portal', before: 'Unset family, On-Demand for a 3-year steady load.', after: 'M5/T3 with a Reserved Instance or Savings Plan.' },
+      { topic: 'Video Transcoder', before: 'Generic type at full On-Demand price.', after: 'C5/C6g on Spot: CPU matched and up to 90% cheaper.' },
+      { topic: 'Session Store', before: 'Generic type with little memory per vCPU.', after: 'R5/R6i memory optimized, kept off Spot.' },
+    ],
+    examTraps: [
+      { heading: 'Spot is not for everything', body: 'Questions that mention "fault tolerant", "stateless", "can be interrupted" or "flexible start time" point to Spot. Anything that must be always available, or keeps state in memory, is a trap for Spot.' },
+      { heading: 'Reserved Instance vs Savings Plan', body: 'Standard Reserved Instances give the deepest discount for a fixed family and Region. Convertible RIs and Compute Savings Plans trade some discount for flexibility. "Steady-state for 1 or 3 years" means commit; "unpredictable" means On-Demand.' },
+      { heading: 'Match the family letter', body: 'C = compute, R/X = memory, M/T = general, I/D = storage, P/G = GPU accelerated. The workload\'s bottleneck tells you the letter.' },
+    ],
+    metrics: ({ before, after, region, prices }) => {
+      const b = summarizeRightSizing(before.nodes, region, prices);
+      const a = summarizeRightSizing(after.nodes, region, prices);
+      return {
+        rows: [
+          ['Web Portal', b.web, a.web],
+          ['Video Transcoder', b.batch, a.batch],
+          ['Session Store', b.cache, a.cache],
+          ['Estimated monthly cost', formatUsd(b.total), formatUsd(a.total)],
+          ['SLA', b.sla, a.sla],
+        ],
+        notes: [],
+      };
+    },
+    costNarrative: (b, a) =>
+      `Right-sizing and the right purchasing models change the monthly estimate by ${a >= b ? '+' : '−'}${formatUsd(Math.abs(a - b))} against the unconfigured start.`,
+  },
+};
+
+export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04, challenge05, challenge06, challenge07, challenge08, challenge09, challenge10];
 
 export const getChallenge = (id: string | null | undefined): ChallengeEntry | undefined =>
   CHALLENGES.find((challenge) => challenge.id === id);

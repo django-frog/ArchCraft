@@ -6,6 +6,7 @@ import type {
   ServiceDefinition,
 } from '../types/architecture';
 import { BUILTIN_REGION_RATES } from './pricingData';
+import { PURCHASING_MODELS, effectiveInstanceType, familyHourlyRate } from './ec2Pricing';
 
 export const AWS_REGIONS: Record<string, { name: string }> = {
   'us-east-1': { name: 'US East (N. Virginia)' },
@@ -251,7 +252,7 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
       physicalSecurityOwner: 'Not set',
     },
     calculateMonthlyCost: (cfg, rates) => {
-      const instanceType = String(cfg.instanceType || 't3.medium');
+      const instanceType = effectiveInstanceType(cfg);
       const architecture = String(cfg.architecture || 'x86_64');
       const purchasingOption = String(cfg.purchasingOption || 'On-Demand');
       const count = Math.max(0, Number(cfg.count || 1));
@@ -261,14 +262,18 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
 
       const baseRate = fallbackRate(
         rates.ec2?.[instanceType],
-        BUILTIN_REGION_RATES.ec2[instanceType] ?? BUILTIN_REGION_RATES.ec2['t3.medium']
+        BUILTIN_REGION_RATES.ec2[instanceType] ?? familyHourlyRate(instanceType) ?? BUILTIN_REGION_RATES.ec2['t3.medium']
       );
-      const computeRate = purchasingOption === '1-Yr Savings Plan (-28%)' ? baseRate * 0.72 : baseRate;
+      const model = String(cfg.purchasingModel ?? 'Not set');
+      const modelActive = model !== 'Not set' && model in PURCHASING_MODELS;
+      const computeRate = modelActive
+        ? baseRate * PURCHASING_MODELS[model].multiplier
+        : purchasingOption === '1-Yr Savings Plan (-28%)' ? baseRate * 0.72 : baseRate;
       const ebsRate = fallbackRate(rates.ebs?.gp3Gb, BUILTIN_REGION_RATES.ebs.gp3Gb);
 
       return estimate([
         {
-          label: `${count}× ${instanceType} (${architecture}, ${cfg.os || 'Linux'}, ${purchasingOption}) × ${HOURS_PER_MONTH} hrs × ${rateLabel(computeRate)}/hr`,
+          label: `${count}× ${instanceType} (${architecture}, ${cfg.os || 'Linux'}, ${modelActive ? model : purchasingOption}) × ${HOURS_PER_MONTH} hrs × ${rateLabel(computeRate)}/hr`,
           amount: count * HOURS_PER_MONTH * computeRate,
         },
         {
@@ -283,8 +288,12 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
     },
     getSpecSummary: (cfg) => {
       const arch = String(cfg.architecture || 'x86_64') === 'arm64' ? 'arm64' : 'x86_64';
-      const purchase = String(cfg.purchasingOption || 'On-Demand').startsWith('1-Yr') ? '1yr SP' : 'On-Demand';
-      return `${cfg.count || 1}x ${cfg.instanceType} ${arch} (${purchase}) • ${cfg.rootVolumeGb ?? 30}GB root`;
+      const model = String(cfg.purchasingModel ?? 'Not set');
+      const purchase =
+        model !== 'Not set'
+          ? model.replace(/ \(.*\)$/, '')
+          : String(cfg.purchasingOption || 'On-Demand').startsWith('1-Yr') ? '1yr SP' : 'On-Demand';
+      return `${cfg.count || 1}x ${effectiveInstanceType(cfg)} ${arch} (${purchase}) • ${cfg.rootVolumeGb ?? 30}GB root`;
     },
   },
 

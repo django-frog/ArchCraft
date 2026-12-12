@@ -92,10 +92,15 @@ function ActiveChallenge({ entry, onSelect, onClose }: { entry: ChallengeEntry }
   const securityGroups = useArchStore((s) => s.securityGroups);
   const loadScenario = useArchStore((s) => s.loadScenario);
   const region = useArchStore((s) => s.region);
+  const prices = useArchStore((s) => s.prices);
+  const meter = useMemo(
+    () => entry.meter?.({ nodes, edges, securityGroups, region, prices }) ?? [],
+    [entry, nodes, edges, securityGroups, region, prices]
+  );
 
   const evaluation = useMemo(
-    () => entry.evaluate({ nodes, edges, securityGroups, region }),
-    [entry, nodes, edges, securityGroups, region]
+    () => entry.evaluate({ nodes, edges, securityGroups, region, prices }),
+    [entry, nodes, edges, securityGroups, region, prices]
   );
   const passedCount = evaluation.checks.filter((check) => check.passed).length;
 
@@ -150,6 +155,22 @@ function ActiveChallenge({ entry, onSelect, onClose }: { entry: ChallengeEntry }
             <div className="mt-1 text-[9px] text-ink-5">Updates as you edit nodes, subnets, routes and security groups.</div>
           </div>
         </div>
+        {meter.length > 0 && (
+          <div className="mt-3 grid grid-cols-2 gap-2" aria-label="Live meters">
+            {meter.map((item) => (
+              <div
+                key={item.label}
+                className={`rounded-md border px-2.5 py-1.5 ${
+                  item.tone === 'ok' ? 'border-success/40 bg-success/5' : item.tone === 'warn' ? 'border-warning/40 bg-warning/5' : 'border-danger/40 bg-danger/5'
+                }`}
+              >
+                <div className="text-[9px] uppercase tracking-wide text-ink-5">{item.label}</div>
+                <div className={`font-mono text-sm font-semibold ${item.tone === 'ok' ? 'text-success' : item.tone === 'warn' ? 'text-warning-ink' : 'text-danger-ink'}`}>{item.value}</div>
+                {item.detail && <div className="text-[9px] leading-snug text-ink-4">{item.detail}</div>}
+              </div>
+            ))}
+          </div>
+        )}
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" onClick={resetChallenge} className="flex items-center gap-1.5 rounded-md border border-line-strong bg-surface-2 px-3 py-1.5 text-[11px] text-ink-3 hover:border-warning/60 hover:text-warning-ink">
             <RotateCcw size={12} /> Reset Challenge

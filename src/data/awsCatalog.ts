@@ -245,6 +245,10 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
       rootVolumeGb: 30,
       internetEgressGb: 0,
       publicIp: false,
+      osPatchingOwner: 'Not set',
+      guestFirewallOwner: 'Not set',
+      hypervisorOwner: 'Not set',
+      physicalSecurityOwner: 'Not set',
     },
     calculateMonthlyCost: (cfg, rates) => {
       const instanceType = String(cfg.instanceType || 't3.medium');
@@ -322,6 +326,10 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
       rootVolumeGb: 30,
       /** Extra subnet node IDs the group spans, in addition to the subnet it sits in. */
       subnetIds: [],
+      osPatchingOwner: 'Not set',
+      guestFirewallOwner: 'Not set',
+      hypervisorOwner: 'Not set',
+      physicalSecurityOwner: 'Not set',
     },
     calculateMonthlyCost: (cfg, rates) => {
       const instanceType = String(cfg.instanceType || 't3.medium');

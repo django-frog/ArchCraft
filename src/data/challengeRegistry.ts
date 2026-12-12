@@ -2,6 +2,7 @@ import type { AppEdge, AppNode } from '../store/useArchStore';
 import type { AwsPricesFile, SecurityGroup } from '../types/architecture';
 import { evaluateChallenge01, summarizeResilience } from '../utils/challenge01Evaluator';
 import { evaluateChallenge04 } from '../utils/challenge04Evaluator';
+import { evaluateChallenge09, summarizeResidency } from '../utils/challenge09Evaluator';
 import { evaluateChallenge08, summarizeOps } from '../utils/challenge08Evaluator';
 import { evaluateChallenge07, summarizeServerless } from '../utils/challenge07Evaluator';
 import { evaluateChallenge06 } from '../utils/challenge06Evaluator';
@@ -54,6 +55,14 @@ import {
   CHALLENGE_08_SYMPTOMS,
   createChallenge08Scenario,
 } from './challenge08';
+import {
+  CHALLENGE_09_GOALS,
+  CHALLENGE_09_HINTS,
+  CHALLENGE_09_METADATA,
+  CHALLENGE_09_START_REGION,
+  CHALLENGE_09_SYMPTOMS,
+  createChallenge09Scenario,
+} from './challenge09';
 import { CHALLENGE_SAA_02, type ChallengeEvaluation } from './challenges';
 import {
   CHALLENGE_03_HINTS,
@@ -67,6 +76,8 @@ export interface ChallengeContext {
   nodes: AppNode[];
   edges: AppEdge[];
   securityGroups: SecurityGroup[];
+  /** The region currently selected in the toolbar. */
+  region: string;
 }
 
 export interface ChallengeCopyBlock {
@@ -476,7 +487,55 @@ const challenge08: ChallengeEntry = {
   },
 };
 
-export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04, challenge05, challenge06, challenge07, challenge08];
+const challenge09: ChallengeEntry = {
+  ...CHALLENGE_09_METADATA,
+  symptoms: [...CHALLENGE_09_SYMPTOMS],
+  goals: [...CHALLENGE_09_GOALS],
+  hints: [...CHALLENGE_09_HINTS],
+  createScenario: createChallenge09Scenario,
+  evaluate: ({ nodes, region }) => evaluateChallenge09(nodes, region),
+  debrief: [
+    { heading: 'Regions decide where your data lives', body: 'Data never leaves a Region unless you move it, which makes the Region your main lever for data residency and latency. Pick the Region by compliance first (GDPR and national rules), then latency to users, then service availability, then price. eu-central-1 (Frankfurt) keeps data in Germany; another EU Region may still fail a "must stay in Germany" requirement.' },
+    { heading: 'Availability Zones are failure domains', body: 'Each Region has at least three AZs: separate data centres with independent power, cooling and networking, connected by low-latency links. Spreading instances across two AZs means one data-centre failure removes half your capacity instead of all of it. Multi-AZ is the answer to "survive a single data centre failure"; multi-Region is for a whole-Region disaster or latency to far-away users.' },
+    { heading: 'Shared Responsibility: security OF vs IN the cloud', body: 'AWS is responsible for security of the cloud: facilities, hardware, networking and the hypervisor. You are responsible for security in the cloud, and for EC2 (IaaS) that means the guest OS and its patches, applications, security groups, IAM and your data. Managed services such as RDS or Lambda move the OS and patching to AWS, but you still own your data, IAM and configuration.' },
+  ],
+  solvedReview: {
+    title: 'Challenge Solved — Resilient, Compliant and Clear on Responsibility',
+    subtitle: 'The workload now lives in Frankfurt, survives the loss of a data centre and every duty sits with the right party.',
+    debriefHeading: 'SAA-C03 fundamentals debrief',
+    columns: { before: 'Start', after: 'Now' },
+    metricsTitle: 'Compliance & resilience',
+    comparison: [
+      { topic: 'Data residency', before: 'Workspace in us-east-1: EU customer data would leave the EU.', after: 'eu-central-1 (Frankfurt): data stays in Germany.' },
+      { topic: 'Fault isolation', before: 'One server, both subnets in one AZ: one data-centre failure is a total outage.', after: 'Servers in two AZs: one failure leaves the other serving traffic.' },
+      { topic: 'OS patching', before: 'Assumed to be AWS\'s job.', after: 'Customer: you patch the guest OS on EC2.' },
+      { topic: 'Physical security', before: 'Assumed to be the customer\'s job.', after: 'AWS: facilities and hardware, plus the hypervisor.' },
+    ],
+    examTraps: [
+      { heading: 'Region vs Availability Zone', body: 'Data residency and compliance are Region decisions. High availability inside a Region is an AZ decision. A question about surviving "a data centre failure" wants Multi-AZ, not a second Region.' },
+      { heading: 'Who patches what?', body: 'EC2: customer patches the OS. RDS, Lambda, DynamoDB, S3: AWS patches the underlying OS and platform. "Reduce operational overhead of OS patching" points to a managed or serverless service.' },
+      { heading: 'Responsibility is shared, not transferred', body: 'Even on managed services the customer always owns data classification, IAM, encryption choices and network configuration. AWS never takes responsibility for how you configure your own resources.' },
+    ],
+    metrics: ({ before, after, region }) => {
+      const b = summarizeResidency(before.nodes, CHALLENGE_09_START_REGION);
+      const a = summarizeResidency(after.nodes, region);
+      return {
+        rows: [
+          ['Region', b.regionName, a.regionName],
+          ['Meets EU data residency', b.compliant ? 'Yes' : 'No', a.compliant ? 'Yes' : 'No'],
+          ['Availability Zones with compute', String(b.azCount), String(a.azCount)],
+          ['EC2 instances', String(b.instances), String(a.instances)],
+          ['Responsibility settings correct', `${b.correct}/${b.total}`, `${a.correct}/${a.total}`],
+        ],
+        notes: [],
+      };
+    },
+    costNarrative: (b, a) =>
+      `Running a second instance and using Frankfurt pricing changes the estimate by ${a >= b ? '+' : '−'}${formatUsd(Math.abs(a - b))}/mo. That is the price of surviving a data-centre failure and meeting data-residency rules.`,
+  },
+};
+
+export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04, challenge05, challenge06, challenge07, challenge08, challenge09];
 
 export const getChallenge = (id: string | null | undefined): ChallengeEntry | undefined =>
   CHALLENGES.find((challenge) => challenge.id === id);

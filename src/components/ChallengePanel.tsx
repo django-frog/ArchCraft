@@ -91,10 +91,11 @@ function ActiveChallenge({ entry, onSelect, onClose }: { entry: ChallengeEntry }
   const edges = useArchStore((s) => s.edges);
   const securityGroups = useArchStore((s) => s.securityGroups);
   const loadScenario = useArchStore((s) => s.loadScenario);
+  const region = useArchStore((s) => s.region);
 
   const evaluation = useMemo(
-    () => entry.evaluate({ nodes, edges, securityGroups }),
-    [entry, nodes, edges, securityGroups]
+    () => entry.evaluate({ nodes, edges, securityGroups, region }),
+    [entry, nodes, edges, securityGroups, region]
   );
   const passedCount = evaluation.checks.filter((check) => check.passed).length;
 

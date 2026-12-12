@@ -493,12 +493,13 @@ function normalizeForwardingRules(value: unknown): Array<{ id: string; domainNam
     }));
 }
 
-function normalizeNaclRules(value: unknown): Array<{ id: string; direction: 'inbound' | 'outbound'; protocol: 'TCP' | 'UDP' | 'TCP/UDP' | 'ALL'; portRange: string; cidr: string; action: 'ALLOW' | 'DENY'; description?: string }> {
+function normalizeNaclRules(value: unknown): Array<{ id: string; ruleNumber?: number; direction: 'inbound' | 'outbound'; protocol: 'TCP' | 'UDP' | 'TCP/UDP' | 'ALL'; portRange: string; cidr: string; action: 'ALLOW' | 'DENY'; description?: string }> {
   if (!Array.isArray(value)) return [];
   return value
     .filter((r): r is Record<string, unknown> => typeof r === 'object' && r !== null)
     .map((r, i) => ({
       id: String(r.id ?? `nacl-${i + 1}`),
+      ruleNumber: Number.isFinite(Number(r.ruleNumber)) && r.ruleNumber !== '' && r.ruleNumber != null ? Number(r.ruleNumber) : undefined,
       direction: r.direction === 'outbound' ? 'outbound' : 'inbound',
       protocol: (['TCP', 'UDP', 'TCP/UDP', 'ALL'].includes(String(r.protocol)) ? String(r.protocol) : 'TCP/UDP') as any,
       portRange: String(r.portRange ?? 'ALL'),
@@ -538,14 +539,14 @@ function ForwardingRulesEditor({ rules, onChange }: { rules: Array<{ id: string;
   );
 }
 
-function NaclRulesEditor({ rules, onChange }: { rules: Array<{ id: string; direction: 'inbound' | 'outbound'; protocol: 'TCP' | 'UDP' | 'TCP/UDP' | 'ALL'; portRange: string; cidr: string; action: 'ALLOW' | 'DENY'; description?: string }>; onChange: (rules: any[]) => void }) {
+function NaclRulesEditor({ rules, onChange }: { rules: Array<{ id: string; ruleNumber?: number; direction: 'inbound' | 'outbound'; protocol: 'TCP' | 'UDP' | 'TCP/UDP' | 'ALL'; portRange: string; cidr: string; action: 'ALLOW' | 'DENY'; description?: string }>; onChange: (rules: any[]) => void }) {
   const update = (index: number, patch: any) => onChange(rules.map((r, i) => (i === index ? { ...r, ...patch } : r)));
   return (
     <div>
       <div className="mb-1 flex items-center justify-between text-[10px] text-ink-5">
         <span>NACL Rules (stateless)</span>
         <button type="button" className="flex items-center gap-1 rounded border border-line-strong px-1.5 py-0.5 text-accent-hover hover:border-accent"
-          onClick={() => onChange([...rules, { id: `nacl-${Date.now().toString(36)}`, direction: 'inbound', protocol: 'TCP/UDP', portRange: '53', cidr: '192.168.10.0/24', action: 'ALLOW', description: '' }])}>
+          onClick={() => onChange([...rules, { id: `nacl-${Date.now().toString(36)}`, ruleNumber: Math.max(0, ...rules.map((r, i) => r.ruleNumber ?? (i + 1) * 100)) + 10, direction: 'inbound', protocol: 'TCP/UDP', portRange: '53', cidr: '192.168.10.0/24', action: 'ALLOW', description: '' }])}>
           <Plus size={10} /> Add rule
         </button>
       </div>
@@ -553,7 +554,11 @@ function NaclRulesEditor({ rules, onChange }: { rules: Array<{ id: string; direc
         {rules.map((rule, index) => (
           <div key={rule.id || index} className="rounded border border-line-strong/60 bg-surface-2 p-2 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[9px] text-ink-5">Rule {index + 1}</span>
+              <label className="flex items-center gap-1.5 text-[9px] text-ink-5">
+                Rule #
+                <input type="number" min={1} max={32766} className={`${fieldClass} w-20`} value={rule.ruleNumber ?? ''} placeholder={String((index + 1) * 100)} aria-label={`NACL rule ${index + 1} number`} onChange={(e) => update(index, { ruleNumber: e.target.value === '' ? undefined : Number(e.target.value) })} />
+                <span className="text-ink-6">lowest is evaluated first</span>
+              </label>
               <button type="button" className="rounded border border-line-strong p-1 text-ink-4 hover:border-danger hover:text-danger" aria-label={`Remove NACL rule ${index + 1}`} onClick={() => onChange(rules.filter((_, i) => i !== index))}><Trash2 size={10} /></button>
             </div>
             <div className="grid grid-cols-2 gap-1.5">

@@ -108,6 +108,8 @@ export interface SecurityRule {
 
 export interface NaclRule {
   id: string;
+  /** Evaluation order: the lowest number is checked first. Missing numbers fall back to list order (100, 200, ...). */
+  ruleNumber?: number;
   direction: 'inbound' | 'outbound';
   protocol: 'TCP' | 'UDP' | 'TCP/UDP' | 'ALL';
   portRange: string; // e.g. "53", "1024-65535", "ALL"

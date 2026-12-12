@@ -2,6 +2,7 @@ import type { AppEdge, AppNode } from '../store/useArchStore';
 import type { AwsPricesFile, SecurityGroup } from '../types/architecture';
 import { evaluateChallenge01, summarizeResilience } from '../utils/challenge01Evaluator';
 import { evaluateChallenge04 } from '../utils/challenge04Evaluator';
+import { evaluateChallenge11, meterChallenge11, summarizePacketPath } from '../utils/challenge11Evaluator';
 import { evaluateChallenge10, meterChallenge10, summarizeRightSizing } from '../utils/challenge10Evaluator';
 import { evaluateChallenge09, summarizeResidency } from '../utils/challenge09Evaluator';
 import { evaluateChallenge08, summarizeOps } from '../utils/challenge08Evaluator';
@@ -56,6 +57,14 @@ import {
   CHALLENGE_08_SYMPTOMS,
   createChallenge08Scenario,
 } from './challenge08';
+import {
+  CHALLENGE_11_GOALS,
+  CHALLENGE_11_HINTS,
+  CHALLENGE_11_METADATA,
+  CHALLENGE_11_SYMPTOMS,
+  createChallenge11Scenario,
+  createChallenge11SecurityGroups,
+} from './challenge11';
 import {
   CHALLENGE_10_GOALS,
   CHALLENGE_10_HINTS,
@@ -602,7 +611,54 @@ const challenge10: ChallengeEntry = {
   },
 };
 
-export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04, challenge05, challenge06, challenge07, challenge08, challenge09, challenge10];
+const challenge11: ChallengeEntry = {
+  ...CHALLENGE_11_METADATA,
+  symptoms: [...CHALLENGE_11_SYMPTOMS],
+  goals: [...CHALLENGE_11_GOALS],
+  hints: [...CHALLENGE_11_HINTS],
+  createScenario: createChallenge11Scenario,
+  evaluate: ({ nodes, securityGroups }) => evaluateChallenge11(nodes, securityGroups),
+  meter: ({ nodes, securityGroups }) => meterChallenge11(nodes, securityGroups),
+  debrief: [
+    { heading: 'NACL rules are ordered, first match wins', body: 'A Network ACL evaluates rules from the lowest number upward and stops at the first match, allow or deny. A DENY ALL at rule 100 hides every allow numbered above it. Leave gaps (100, 110, 120) so you can insert rules later, and put narrow rules before broad ones. Anything unmatched falls to the final implicit deny.' },
+    { heading: 'NACLs are stateless, Security Groups are stateful', body: 'A Security Group remembers a connection: if the request is allowed in, the reply is allowed out automatically. A NACL checks every packet in each direction on its own, so a client request on port 80 needs an inbound allow and the reply to the client\'s ephemeral port needs an outbound allow for 1024-65535.' },
+    { heading: 'Where each one applies', body: 'NACLs guard the subnet boundary and support explicit DENY rules, for example blocking one abusive IP range. Security Groups guard the network interface of an instance, only allow, and can reference other Security Groups. Traffic must pass both. Silent timeouts with a correct Security Group usually mean a NACL (or a route) problem.' },
+  ],
+  solvedReview: {
+    title: 'Challenge Solved — Packets Flow Again',
+    subtitle: 'HTTP and SSH now pass the subnet NACL in both directions, and SSH is still limited to the admin address.',
+    debriefHeading: 'SAA-C03 networking debrief',
+    columns: { before: 'Broken', after: 'Fixed' },
+    metricsTitle: 'Packet trace',
+    comparison: [
+      { topic: 'Inbound NACL', before: 'Rule 100 DENY ALL evaluated first and shadowed the allows.', after: 'Allow rules for 80 and 22 are evaluated before any deny.' },
+      { topic: 'Outbound NACL', before: 'Only TCP 80 allowed, replies on ephemeral ports dropped.', after: 'TCP 1024-65535 allowed so responses can leave.' },
+      { topic: 'Security Group', before: 'Correct but never reached.', after: 'Unchanged: HTTP from anywhere, SSH from 203.0.113.10/32.' },
+    ],
+    examTraps: [
+      { heading: 'Stateless means both directions', body: 'Exam scenarios that allow port 80 in a NACL and still time out are testing the outbound ephemeral range 1024-65535. If the question says Security Group, the return path is automatic.' },
+      { heading: 'Lowest number wins', body: 'A DENY at a lower rule number than the ALLOW blocks the traffic. Renumbering, not adding another allow, is the fix. Remember the default NACL allows everything while a custom NACL denies everything until you add rules.' },
+      { heading: 'Only a NACL can deny', body: 'To block a specific malicious IP you need a NACL DENY rule. Security Groups cannot have deny rules.' },
+    ],
+    metrics: ({ before, after }) => {
+      const sgs = createChallenge11SecurityGroups();
+      const b = summarizePacketPath(before.nodes, sgs);
+      const a = summarizePacketPath(after.nodes, sgs);
+      return {
+        rows: [
+          ['HTTP from the internet', b.http, a.http],
+          ['SSH from the admin', b.ssh, a.ssh],
+          ['Inbound NACL order', b.inbound, a.inbound],
+          ['Outbound return ports', b.outbound, a.outbound],
+        ],
+        notes: [],
+      };
+    },
+    costNarrative: () => 'Security Groups and Network ACLs are free: this fix changes behaviour, not the bill.',
+  },
+};
+
+export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04, challenge05, challenge06, challenge07, challenge08, challenge09, challenge10, challenge11];
 
 export const getChallenge = (id: string | null | undefined): ChallengeEntry | undefined =>
   CHALLENGES.find((challenge) => challenge.id === id);

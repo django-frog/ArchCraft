@@ -12,7 +12,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { CHALLENGES, getChallenge, type ChallengeEntry } from '../data/challengeRegistry';
+import { CHALLENGES, CHALLENGE_TRACKS, getChallenge, type ChallengeEntry, type ChallengeTrack } from '../data/challengeRegistry';
 import { useArchStore } from '../store/useArchStore';
 import { confirmDialog } from '../store/useConfirmStore';
 import ChallengeSolvedModal from './ChallengeSolvedModal';
@@ -32,26 +32,56 @@ interface ChallengePanelProps {
 }
 
 function ChallengePicker({ onSelect, onClose }: Pick<ChallengePanelProps, 'onSelect' | 'onClose'>) {
+  const [track, setTrack] = useState<ChallengeTrack>('daily');
+  const active = CHALLENGE_TRACKS.find((t) => t.key === track) ?? CHALLENGE_TRACKS[0];
+  const items = CHALLENGES.filter((c) => c.track === track);
   return (
     <>
-      <PanelHeader title="Design Challenges" onClose={onClose} />
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+      <PanelHeader title="Challenges" onClose={onClose} />
+      <div className="flex gap-1 border-b border-line px-3 pt-2" role="tablist" aria-label="Challenge collections">
+        {CHALLENGE_TRACKS.map((t) => {
+          const count = CHALLENGES.filter((c) => c.track === t.key).length;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              aria-selected={track === t.key}
+              onClick={() => setTrack(t.key)}
+              className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-[11px] font-medium transition-colors ${
+                track === t.key ? 'border-accent text-accent' : 'border-transparent text-ink-5 hover:text-ink-2'
+              }`}
+            >
+              {t.label}
+              <span className="rounded-full bg-surface-3 px-1.5 text-[9px] text-ink-4">{count}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4" role="tabpanel">
         <p className="text-[11px] leading-relaxed text-ink-4">
-          Each challenge loads a broken architecture onto the canvas. Fix it using the normal editor; the checklist
-          grades your graph live. Starting one replaces the current canvas.
+          {active.blurb} Each one loads a broken architecture onto the canvas; fix it with the normal editor and the
+          checklist grades it live. Starting one replaces the current canvas.
         </p>
-        {CHALLENGES.map((challenge) => (
+        {items.map((challenge, index) => (
           <button
             key={challenge.id}
             type="button"
             onClick={() => onSelect(challenge.id)}
             className="block w-full rounded-lg border border-line bg-surface-2/40 p-3 text-left transition-colors hover:border-accent/60 hover:bg-surface-2"
           >
-            <div className="text-xs font-semibold text-ink">{challenge.title}</div>
-            <div className="mt-1 text-[10px] text-ink-5">
-              {challenge.difficulty} · {challenge.estimatedTime}
+            <div className="flex items-start gap-2">
+              <span className="mt-0.5 shrink-0 rounded bg-surface-3 px-1.5 py-0.5 font-mono text-[9px] text-ink-4">
+                {String(index + 1).padStart(2, '0')}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-semibold text-ink">{challenge.title}</div>
+                <div className="mt-1 text-[10px] text-ink-5">
+                  {challenge.difficulty} · {challenge.estimatedTime}
+                </div>
+                <div className="mt-1 text-[10px] leading-relaxed text-ink-5">{challenge.domain}</div>
+              </div>
             </div>
-            <div className="mt-1 text-[10px] leading-relaxed text-ink-5">{challenge.domain}</div>
           </button>
         ))}
       </div>

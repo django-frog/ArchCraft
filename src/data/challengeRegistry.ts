@@ -150,8 +150,18 @@ export interface ChallengeSolvedReview {
   costNarrative: (beforeTotal: number, afterTotal: number) => string;
 }
 
+/** Which collection a challenge belongs to in the picker. */
+export type ChallengeTrack = 'case-study' | 'daily';
+
+export const CHALLENGE_TRACKS: Array<{ key: ChallengeTrack; label: string; blurb: string }> = [
+  { key: 'case-study', label: 'Case Studies', blurb: 'Long, multi-fault architectures modelled on SAA-C03 exam scenarios. Plan on 15–20 minutes each.' },
+  { key: 'daily', label: 'Daily Practice', blurb: 'Short, focused fixes for situations you meet in everyday cloud work: one idea per challenge, about 10–20 minutes.' },
+];
+
 export interface ChallengeEntry {
   id: string;
+  /** Collection this challenge is listed under. */
+  track: ChallengeTrack;
   title: string;
   domain: string;
   difficulty: string;
@@ -177,6 +187,7 @@ const splitTitle = (text: string): { title: string; text: string } => {
 };
 
 const challenge01: ChallengeEntry = {
+  track: 'case-study',
   ...CHALLENGE_01_METADATA,
   symptoms: [...CHALLENGE_01_SYMPTOMS],
   goals: [...CHALLENGE_01_GOALS],
@@ -225,6 +236,7 @@ const challenge01: ChallengeEntry = {
 };
 
 const challenge02: ChallengeEntry = {
+  track: 'case-study',
   id: CHALLENGE_SAA_02.id,
   title: CHALLENGE_SAA_02.title,
   domain: CHALLENGE_SAA_02.domain,
@@ -250,6 +262,7 @@ const challenge02: ChallengeEntry = {
 };
 
 const challenge03: ChallengeEntry = {
+  track: 'case-study',
   ...CHALLENGE_03_METADATA,
   symptoms: CHALLENGE_03_SYMPTOMS.map((symptom) => ({ title: symptom.title, text: symptom.description })),
   goals: CHALLENGE_03_TARGET_REQUIREMENTS.map((req) => `${req.title}: ${req.body}`),
@@ -282,6 +295,7 @@ const natGb = (nodes: AppNode[]) => {
 const gb = (value: number) => `${Math.round(value).toLocaleString('en-US')} GB`;
 
 const challenge04: ChallengeEntry = {
+  track: 'case-study',
   ...CHALLENGE_04_METADATA,
   symptoms: [...CHALLENGE_04_SYMPTOMS],
   goals: [...CHALLENGE_04_GOALS],
@@ -332,6 +346,7 @@ const challenge04: ChallengeEntry = {
 };
 
 const challenge05: ChallengeEntry = {
+  track: 'case-study',
   ...CHALLENGE_05_METADATA,
   symptoms: [...CHALLENGE_05_SYMPTOMS],
   goals: [...CHALLENGE_05_GOALS],
@@ -383,6 +398,7 @@ const challenge05: ChallengeEntry = {
 };
 
 const challenge06: ChallengeEntry = {
+  track: 'case-study',
   ...CHALLENGE_06_METADATA,
   symptoms: [...CHALLENGE_06_SYMPTOMS],
   goals: [...CHALLENGE_06_GOALS],
@@ -435,6 +451,7 @@ const challenge06: ChallengeEntry = {
 };
 
 const challenge07: ChallengeEntry = {
+  track: 'case-study',
   ...CHALLENGE_07_METADATA,
   symptoms: [...CHALLENGE_07_SYMPTOMS],
   goals: [...CHALLENGE_07_GOALS],
@@ -483,6 +500,7 @@ const challenge07: ChallengeEntry = {
 };
 
 const challenge08: ChallengeEntry = {
+  track: 'case-study',
   ...CHALLENGE_08_METADATA,
   symptoms: [...CHALLENGE_08_SYMPTOMS],
   goals: [...CHALLENGE_08_GOALS],
@@ -532,6 +550,7 @@ const challenge08: ChallengeEntry = {
 };
 
 const challenge09: ChallengeEntry = {
+  track: 'daily',
   ...CHALLENGE_09_METADATA,
   symptoms: [...CHALLENGE_09_SYMPTOMS],
   goals: [...CHALLENGE_09_GOALS],
@@ -546,7 +565,7 @@ const challenge09: ChallengeEntry = {
   solvedReview: {
     title: 'Challenge Solved — Resilient, Compliant and Clear on Responsibility',
     subtitle: 'The workload now lives in Frankfurt, survives the loss of a data centre and every duty sits with the right party.',
-    debriefHeading: 'SAA-C03 fundamentals debrief',
+    debriefHeading: 'Key takeaways',
     columns: { before: 'Start', after: 'Now' },
     metricsTitle: 'Compliance & resilience',
     comparison: [
@@ -580,6 +599,7 @@ const challenge09: ChallengeEntry = {
 };
 
 const challenge10: ChallengeEntry = {
+  track: 'daily',
   ...CHALLENGE_10_METADATA,
   symptoms: [...CHALLENGE_10_SYMPTOMS],
   goals: [...CHALLENGE_10_GOALS],
@@ -595,7 +615,7 @@ const challenge10: ChallengeEntry = {
   solvedReview: {
     title: 'Challenge Solved — Right-Sized and Under Budget',
     subtitle: 'Each workload now runs on the family that matches its shape and the purchasing model that matches its load.',
-    debriefHeading: 'SAA-C03 cost optimization debrief',
+    debriefHeading: 'Key takeaways',
     columns: { before: 'Start', after: 'Now' },
     metricsTitle: 'Cost & SLA',
     comparison: [
@@ -628,6 +648,7 @@ const challenge10: ChallengeEntry = {
 };
 
 const challenge11: ChallengeEntry = {
+  track: 'daily',
   ...CHALLENGE_11_METADATA,
   symptoms: [...CHALLENGE_11_SYMPTOMS],
   goals: [...CHALLENGE_11_GOALS],
@@ -643,7 +664,7 @@ const challenge11: ChallengeEntry = {
   solvedReview: {
     title: 'Challenge Solved — Packets Flow Again',
     subtitle: 'HTTP and SSH now pass the subnet NACL in both directions, and SSH is still limited to the admin address.',
-    debriefHeading: 'SAA-C03 networking debrief',
+    debriefHeading: 'Key takeaways',
     columns: { before: 'Broken', after: 'Fixed' },
     metricsTitle: 'Packet trace',
     comparison: [
@@ -675,6 +696,7 @@ const challenge11: ChallengeEntry = {
 };
 
 const challenge12: ChallengeEntry = {
+  track: 'daily',
   ...CHALLENGE_12_METADATA,
   symptoms: [...CHALLENGE_12_SYMPTOMS],
   goals: [...CHALLENGE_12_GOALS],
@@ -689,7 +711,7 @@ const challenge12: ChallengeEntry = {
   solvedReview: {
     title: 'Challenge Solved — Durable, Shared and Portable Storage',
     subtitle: 'Uploads are shared across AZs, the database disk survives termination and the legacy data now exists in us-east-1b.',
-    debriefHeading: 'SAA-C03 storage debrief',
+    debriefHeading: 'Key takeaways',
     columns: { before: 'Start', after: 'Now' },
     metricsTitle: 'Storage layout',
     comparison: [
@@ -721,6 +743,7 @@ const challenge12: ChallengeEntry = {
 };
 
 const challenge13: ChallengeEntry = {
+  track: 'daily',
   ...CHALLENGE_13_METADATA,
   symptoms: [...CHALLENGE_13_SYMPTOMS],
   goals: [...CHALLENGE_13_GOALS],
@@ -735,7 +758,7 @@ const challenge13: ChallengeEntry = {
   solvedReview: {
     title: 'Challenge Solved — Hardened, Replicated and Tiered',
     subtitle: 'Public assets are read-only, audit logs are private and versioned, replicated to Frankfurt and tiered down automatically.',
-    debriefHeading: 'SAA-C03 S3 debrief',
+    debriefHeading: 'Key takeaways',
     columns: { before: 'Start', after: 'Now' },
     metricsTitle: 'S3 posture',
     comparison: [

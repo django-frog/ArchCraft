@@ -66,9 +66,9 @@ function ToolbarActions({
         type="button"
         onClick={onOpenChallenge}
         className="flex items-center gap-1.5 rounded-lg border border-warning/40 bg-warning/10 px-3 py-1.5 text-xs font-semibold text-warning-ink transition-colors hover:border-warning/70 hover:bg-warning/15"
-        title="Open the SAA-C03 design challenges"
+        title="Open the Challenge Lab: daily practice and case studies"
       >
-        <Trophy size={14} /> SAA Challenge
+        <Trophy size={14} /> Challenge Lab
       </button>
 
       <button

@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Building2,
   CheckCircle2,
   ChevronRight,
+  Flag,
   FlaskConical,
   Lock,
   RotateCcw,
   Send,
+  Target,
   Trophy,
   Unlock,
   X,
@@ -37,7 +40,7 @@ function ChallengePicker({ onSelect, onClose }: Pick<ChallengePanelProps, 'onSel
   const items = CHALLENGES.filter((c) => c.track === track);
   return (
     <>
-      <PanelHeader title="Challenges" onClose={onClose} />
+      <PanelHeader title="Challenge Lab" onClose={onClose} />
       <div className="flex gap-1 border-b border-line px-3 pt-2" role="tablist" aria-label="Challenge collections">
         {CHALLENGE_TRACKS.map((t) => {
           const count = CHALLENGES.filter((c) => c.track === t.key).length;
@@ -156,7 +159,7 @@ function ActiveChallenge({ entry, onSelect, onClose }: { entry: ChallengeEntry }
 
   return (
     <>
-      <PanelHeader title="Challenge Mode" subtitle={entry.title} meta={entry.difficulty} onClose={onClose} />
+      <PanelHeader title="Challenge Lab" subtitle={entry.title} meta={entry.difficulty} onClose={onClose} />
       <p className="border-b border-line px-4 py-1.5 text-[10px] text-ink-5">
         {entry.domain} · {entry.estimatedTime}
       </p>
@@ -232,14 +235,55 @@ function ActiveChallenge({ entry, onSelect, onClose }: { entry: ChallengeEntry }
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {tab === 'scenario' && (
           <div className="space-y-4">
-            <div className="rounded-lg border border-line bg-surface-2/40 p-3">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-5">Business problem</div>
-              <p className="mt-1 text-[11px] leading-relaxed text-ink-3">{entry.sourcePattern}</p>
-            </div>
+            {entry.briefing ? (
+              <section className="overflow-hidden rounded-xl border border-line bg-surface-2/40" aria-label="Mission briefing">
+                <div className="border-b border-line bg-gradient-to-br from-accent/15 via-accent/5 to-transparent px-4 py-3">
+                  <div className="flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-accent">
+                    <Target size={11} /> Mission briefing
+                  </div>
+                  <h3 className="mt-1 text-[13px] font-semibold leading-snug text-ink">{entry.briefing.headline}</h3>
+                </div>
+                <div className="space-y-3 p-4">
+                  <div className="flex gap-3">
+                    <Building2 size={15} className="mt-0.5 shrink-0 text-ink-4" />
+                    <div>
+                      <div className="text-[9px] font-semibold uppercase tracking-wide text-ink-5">The situation</div>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-ink-3">{entry.briefing.situation}</p>
+                    </div>
+                  </div>
+                  <div className="flex gap-3 rounded-lg border border-danger/20 bg-danger/5 p-2.5">
+                    <AlertTriangle size={15} className="mt-0.5 shrink-0 text-danger" />
+                    <div>
+                      <div className="text-[9px] font-semibold uppercase tracking-wide text-danger-ink">The problem</div>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-ink-3">{entry.briefing.problem}</p>
+                    </div>
+                  </div>
+                  <div className="flex gap-3 rounded-lg border border-accent/25 bg-accent/5 p-2.5">
+                    <Flag size={15} className="mt-0.5 shrink-0 text-accent" />
+                    <div>
+                      <div className="text-[9px] font-semibold uppercase tracking-wide text-accent">Your mission</div>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-ink-2">{entry.briefing.mission}</p>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            ) : (
+              <div className="rounded-lg border border-line bg-surface-2/40 p-3">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-5">Scenario</div>
+                <p className="mt-1 text-[11px] leading-relaxed text-ink-3">{entry.sourcePattern}</p>
+              </div>
+            )}
+
+            <details className="group rounded-lg border border-line bg-surface-2/30">
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 text-[10px] font-semibold uppercase tracking-wide text-ink-5 hover:text-ink-3">
+                <ChevronRight size={11} className="transition-transform group-open:rotate-90" /> Full scenario details
+              </summary>
+              <p className="border-t border-line px-3 py-2.5 text-[11px] leading-relaxed text-ink-3">{entry.sourcePattern}</p>
+            </details>
 
             <div>
               <div className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-ink-5">
-                Broken starting state ({entry.symptoms.length} failure symptoms)
+                What is broken ({entry.symptoms.length} symptoms)
               </div>
               <div className="space-y-2">
                 {entry.symptoms.map((symptom, index) => (
@@ -257,7 +301,7 @@ function ActiveChallenge({ entry, onSelect, onClose }: { entry: ChallengeEntry }
             </div>
 
             <div>
-              <div className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-ink-5">Target architecture requirements</div>
+              <div className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-ink-5">What a fixed design needs</div>
               <div className="space-y-2">
                 {entry.goals.map((goal) => (
                   <div key={goal} className="flex gap-2 rounded-lg border border-accent/20 bg-accent/5 p-2.5">

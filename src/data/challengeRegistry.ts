@@ -96,6 +96,7 @@ import {
   CHALLENGE_09_SYMPTOMS,
   createChallenge09Scenario,
 } from './challenge09';
+import { CHALLENGE_BRIEFINGS, type ChallengeBriefing } from './challengeBriefings';
 import { CHALLENGE_SAA_02, type ChallengeEvaluation } from './challenges';
 import {
   CHALLENGE_03_HINTS,
@@ -162,6 +163,8 @@ export interface ChallengeEntry {
   id: string;
   /** Collection this challenge is listed under. */
   track: ChallengeTrack;
+  /** Plain-language mission briefing shown first. */
+  briefing?: ChallengeBriefing;
   title: string;
   domain: string;
   difficulty: string;
@@ -791,7 +794,9 @@ const challenge13: ChallengeEntry = {
   },
 };
 
-export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04, challenge05, challenge06, challenge07, challenge08, challenge09, challenge10, challenge11, challenge12, challenge13];
+export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04, challenge05, challenge06, challenge07, challenge08, challenge09, challenge10, challenge11, challenge12, challenge13].map(
+  (entry) => ({ ...entry, briefing: CHALLENGE_BRIEFINGS[entry.id] })
+);
 
 export const getChallenge = (id: string | null | undefined): ChallengeEntry | undefined =>
   CHALLENGES.find((challenge) => challenge.id === id);

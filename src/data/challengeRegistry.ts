@@ -2,6 +2,7 @@ import type { AppEdge, AppNode } from '../store/useArchStore';
 import type { AwsPricesFile, SecurityGroup } from '../types/architecture';
 import { evaluateChallenge01, summarizeResilience } from '../utils/challenge01Evaluator';
 import { evaluateChallenge04 } from '../utils/challenge04Evaluator';
+import { evaluateChallenge12, summarizeStorage } from '../utils/challenge12Evaluator';
 import { evaluateChallenge11, meterChallenge11, summarizePacketPath } from '../utils/challenge11Evaluator';
 import { evaluateChallenge10, meterChallenge10, summarizeRightSizing } from '../utils/challenge10Evaluator';
 import { evaluateChallenge09, summarizeResidency } from '../utils/challenge09Evaluator';
@@ -57,6 +58,13 @@ import {
   CHALLENGE_08_SYMPTOMS,
   createChallenge08Scenario,
 } from './challenge08';
+import {
+  CHALLENGE_12_GOALS,
+  CHALLENGE_12_HINTS,
+  CHALLENGE_12_METADATA,
+  CHALLENGE_12_SYMPTOMS,
+  createChallenge12Scenario,
+} from './challenge12';
 import {
   CHALLENGE_11_GOALS,
   CHALLENGE_11_HINTS,
@@ -658,7 +666,53 @@ const challenge11: ChallengeEntry = {
   },
 };
 
-export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04, challenge05, challenge06, challenge07, challenge08, challenge09, challenge10, challenge11];
+const challenge12: ChallengeEntry = {
+  ...CHALLENGE_12_METADATA,
+  symptoms: [...CHALLENGE_12_SYMPTOMS],
+  goals: [...CHALLENGE_12_GOALS],
+  hints: [...CHALLENGE_12_HINTS],
+  createScenario: createChallenge12Scenario,
+  evaluate: ({ nodes, edges }) => evaluateChallenge12(nodes, edges),
+  debrief: [
+    { heading: 'Three storage types, three jobs', body: 'Instance Store is physically attached, very fast and ephemeral: data is lost when the instance stops, hibernates or fails. EBS is a durable network block volume that attaches to one instance (Multi-Attach for io1/io2 aside) inside one AZ. EFS is a managed NFS file system that thousands of Linux instances across AZs mount at the same time.' },
+    { heading: 'EBS is locked to an Availability Zone', body: 'A volume can only attach to an instance in its own AZ. To move data to another AZ or Region, snapshot the volume (snapshots are stored regionally in S3, incrementally) and restore a new volume from it in the target AZ. For database storage choose gp3 for most workloads or io2 for sustained high IOPS, and turn off delete on termination so the data outlives the instance.' },
+    { heading: 'Shared writable storage means EFS', body: 'When several servers in different AZs must read and write the same files, EFS with a mount target in each AZ is the answer. EBS cannot be shared that way, and S3 is object storage, not a POSIX file system. For Windows file shares use FSx for Windows File Server.' },
+  ],
+  solvedReview: {
+    title: 'Challenge Solved — Durable, Shared and Portable Storage',
+    subtitle: 'Uploads are shared across AZs, the database disk survives termination and the legacy data now exists in us-east-1b.',
+    debriefHeading: 'SAA-C03 storage debrief',
+    columns: { before: 'Start', after: 'Now' },
+    metricsTitle: 'Storage layout',
+    comparison: [
+      { topic: '/uploads', before: 'Ephemeral Instance Store on web-1 only.', after: 'EFS mounted by both servers in both AZs.' },
+      { topic: 'Database disk', before: 'No persistent volume.', after: 'gp3/io2 EBS with delete on termination off.' },
+      { topic: 'Cross-AZ data', before: 'Volume stuck in us-east-1a.', after: 'Snapshot restored as a new volume in us-east-1b.' },
+    ],
+    examTraps: [
+      { heading: 'Instance Store is never durable', body: 'Even though it is fast, anything required to survive a stop, termination or hardware failure must not live only on Instance Store. Good uses are caches, buffers and replicated scratch data.' },
+      { heading: 'EBS cannot span AZs', body: 'Exam answers that "attach the volume to an instance in another AZ" are wrong. Snapshot, then restore in the target AZ. Multi-Attach only works within one AZ.' },
+      { heading: 'EFS vs EBS vs S3', body: 'Shared POSIX file system across AZs: EFS. Single-instance block device: EBS. Object storage and static content: S3. Words like "concurrently", "shared" and "multiple AZs" signal EFS.' },
+    ],
+    metrics: ({ before, after }) => {
+      const b = summarizeStorage(before.nodes, before.edges);
+      const a = summarizeStorage(after.nodes, after.edges);
+      return {
+        rows: [
+          ['Shared /uploads', b.uploads, a.uploads],
+          ['Database disk', b.dbDisk, a.dbDisk],
+          ['EBS snapshots', b.snapshots, a.snapshots],
+          ['AZs holding EBS volumes', b.azVolumes, a.azVolumes],
+        ],
+        notes: [],
+      };
+    },
+    costNarrative: (b, a) =>
+      `Durable storage adds ${a >= b ? '+' : '−'}${formatUsd(Math.abs(a - b))}/mo (EFS, the database volume and the snapshot) compared with the ephemeral start.`,
+  },
+};
+
+export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04, challenge05, challenge06, challenge07, challenge08, challenge09, challenge10, challenge11, challenge12];
 
 export const getChallenge = (id: string | null | undefined): ChallengeEntry | undefined =>
   CHALLENGES.find((challenge) => challenge.id === id);

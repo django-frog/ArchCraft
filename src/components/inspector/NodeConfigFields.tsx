@@ -323,6 +323,14 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
     { key: 'sizeGb', label: 'Volume Size (GB)', type: 'number' },
     { key: 'iops', label: 'Provisioned IOPS', type: 'number', step: 100 },
     { key: 'throughputMbps', label: 'Throughput (MB/s)', type: 'range', step: 1, min: 125, max: 1000 },
+    { key: 'deleteOnTermination', label: 'Delete on instance termination', type: 'checkbox', onlyIfSet: true },
+  ],
+  'ebs-snapshot': [
+    { key: 'storageGb', label: 'Snapshot size (GB)', type: 'number' },
+  ],
+  'instance-store': [
+    { key: 'sizeGb', label: 'Size (GB)', type: 'number' },
+    { key: 'deviceType', label: 'Device type', type: 'select', options: ['NVMe SSD', 'HDD'] },
   ],
   s3: [
     { key: 'storageClass', label: 'Storage Class', type: 'select', options: ['Standard', 'Standard-IA'] },

@@ -812,6 +812,7 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
       sizeGb: 100,
       iops: 3000,
       throughputMbps: 125,
+      deleteOnTermination: true,
     },
     calculateMonthlyCost: (cfg, rates) => {
       const volumeType = String(cfg.volumeType || 'gp3');
@@ -845,6 +846,31 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
     },
     getSpecSummary: (cfg) =>
       `${String(cfg.volumeType || 'gp3').toUpperCase()} • ${cfg.sizeGb || 0} GB • ${cfg.iops ?? 3000} IOPS • ${cfg.throughputMbps ?? 125} MB/s`,
+  },
+
+  'ebs-snapshot': {
+    type: 'ebs-snapshot',
+    name: 'EBS Snapshot',
+    shortName: 'Snapshot',
+    category: 'Storage',
+    color: '#059669',
+    defaultConfig: { storageGb: 100 },
+    calculateMonthlyCost: (cfg) => {
+      const gb = Math.max(0, Number(cfg.storageGb || 0));
+      return estimate([{ label: `EBS snapshot (${gb} GB × $0.0500/GB-mo, stored in S3, regional)`, amount: gb * 0.05 }]);
+    },
+    getSpecSummary: (cfg) => `Regional backup • ${cfg.storageGb ?? 0} GB • restorable in any AZ`,
+  },
+
+  'instance-store': {
+    type: 'instance-store',
+    name: 'Instance Store',
+    shortName: 'Inst. Store',
+    category: 'Storage',
+    color: '#b45309',
+    defaultConfig: { sizeGb: 150, deviceType: 'NVMe SSD' },
+    calculateMonthlyCost: () => estimate([{ label: 'Instance Store (included in the EC2 price, data is ephemeral)', amount: 0 }]),
+    getSpecSummary: (cfg) => `${cfg.deviceType || 'NVMe SSD'} • ${cfg.sizeGb ?? 0} GB • ephemeral`,
   },
 
   s3: {

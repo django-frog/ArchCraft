@@ -14,6 +14,8 @@ export type AwsServiceType =
   | 'aurora'
   | 'dms'
   | 'ebs'
+  | 'ebs-snapshot'
+  | 'instance-store'
   | 'efs'
   | 's3'
   | 'sns'

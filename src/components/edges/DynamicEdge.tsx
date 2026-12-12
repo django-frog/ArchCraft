@@ -59,6 +59,7 @@ function DynamicEdge({ id, source, target, data, selected }: EdgeProps<AppEdge>)
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  const labelDragged = useRef(false);
   useEffect(() => {
     if (editing) inputRef.current?.select();
   }, [editing]);
@@ -180,7 +181,6 @@ function DynamicEdge({ id, source, target, data, selected }: EdgeProps<AppEdge>)
   };
 
   /** Drag the label anywhere near the edge; it remembers where along the line and how far off it sits. */
-  const labelDragged = useRef(false);
   const onLabelDown = (event: ReactPointerEvent) => {
     if (!canEdit || editing) return;
     const el = event.currentTarget as HTMLElement;

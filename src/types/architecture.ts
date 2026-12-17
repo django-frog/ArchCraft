@@ -39,7 +39,24 @@ export type AwsServiceType =
   | 'cognito-identity-pool'
   | 'waf'
   | 'secrets-manager'
-  | 'kms';
+  | 'kms'
+  | 'iam-root'
+  | 'iam-group'
+  | 'target-group'
+  | 'acm-certificate'
+  | 'shield'
+  | 'guardduty'
+  | 'inspector'
+  | 'macie'
+  | 'detective'
+  | 'rekognition'
+  | 'textract'
+  | 'comprehend'
+  | 'transcribe'
+  | 'polly'
+  | 'lex'
+  | 'kendra'
+  | 'sagemaker';
 
 /** Semantics of a connection, used by the challenge evaluator and the inspector. */
 export type EdgeRelationship =
@@ -56,7 +73,8 @@ export type ServiceCategory =
   | 'Database'
   | 'Storage'
   | 'Integration & Edge'
-  | 'Security & Identity';
+  | 'Security & Identity'
+  | 'AI & Machine Learning';
 
 export interface RouteTableEntry {
   destination: string;
@@ -174,6 +192,8 @@ export type EdgeArrow = 'end' | 'start' | 'both' | 'none';
 export type EdgeSide = 'top' | 'right' | 'bottom' | 'left';
 
 export interface AwsEdgeData extends Record<string, unknown> {
+  /** How the source authenticates to the target: static IAM user keys or a role's temporary credentials. */
+  credential?: 'AccessKey' | 'IAM Role' | 'None';
   protocol: string;
   port: string;
   label?: string;

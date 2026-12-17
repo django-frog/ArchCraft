@@ -129,6 +129,7 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
     color: '#fb7185',
     supportsSecurityGroups: true,
     defaultConfig: {
+      loadBalancerType: 'Application (ALB)', listenerProtocol: 'HTTP', listenerPort: 80, certificateId: '', defaultTargetGroupId: '', apiPathPattern: '/api/*', apiTargetGroupId: '',
       scheme: 'internet-facing',
       lcuEstimate: 2,
       dataProcessedGb: 100,
@@ -328,6 +329,7 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
     color: '#ea580c',
     supportsSecurityGroups: true,
     defaultConfig: {
+      targetGroupId: '', healthCheckType: 'EC2', targetTrackingEnabled: false, targetCpuPercent: 50, scheduledScalingEnabled: false, scheduledRecurrence: '', scheduledMinCapacity: 2,
       instanceType: 't3.medium',
       architecture: 'x86_64',
       minCapacity: 2,
@@ -403,7 +405,8 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
     shortName: 'IAM User',
     category: 'Security & Identity',
     color: '#dc2626',
-    defaultConfig: { hasStaticAccessKeys: true, policy: 'AdministratorAccess' },
+    defaultConfig: {
+      groupId: '', hasStaticAccessKeys: true, policy: 'AdministratorAccess' },
     calculateMonthlyCost: () => estimate([{ label: 'IAM (no AWS charge)', amount: 0 }]),
     getSpecSummary: (cfg) => `${cfg.hasStaticAccessKeys ? 'Static access keys' : 'No access keys'} • ${cfg.policy}`,
   },
@@ -450,7 +453,8 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
     shortName: 'WAF',
     category: 'Security & Identity',
     color: '#ea580c',
-    defaultConfig: { managedRuleGroups: 2, rateBasedRule: true, requestsMillions: 10 },
+    defaultConfig: {
+      sqliManagedRules: false, customStringMatchBlock: false, managedRuleGroups: 2, rateBasedRule: true, requestsMillions: 10 },
     calculateMonthlyCost: (cfg) => {
       const rules = Math.max(0, Number(cfg.managedRuleGroups || 0)) + (cfg.rateBasedRule ? 1 : 0);
       const requests = Math.max(0, Number(cfg.requestsMillions || 0));
@@ -615,6 +619,7 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
     color: '#3b82f6',
     supportsSecurityGroups: true,
     defaultConfig: {
+      kmsKeyId: '',
       engine: 'PostgreSQL',
       instanceClass: 'db.t4g.medium',
       deploymentOption: 'Single-AZ',
@@ -809,6 +814,7 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
     category: 'Storage',
     color: '#10b981',
     defaultConfig: {
+      encrypted: false, kmsKeyId: '',
       volumeType: 'gp3',
       sizeGb: 100,
       iops: 3000,
@@ -881,6 +887,7 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
     category: 'Storage',
     color: '#22c55e',
     defaultConfig: {
+      kmsKeyId: '',
       storageClass: 'Standard',
       storageGb: 500,
       putRequestsThousands: 100,
@@ -1187,5 +1194,192 @@ export const AWS_CATALOG: Record<AwsServiceType, ServiceDefinition> = {
       { label: 'Cross-AZ/region data transfer billed separately (not modeled)', amount: 0 },
     ]),
     getSpecSummary: (cfg) => `${cfg.requesterVpcId || '?'} ↔ ${cfg.accepterVpcId || '?'} (${cfg.status || 'active'})`,
+  },
+
+  'iam-root': {
+    type: 'iam-root',
+    name: 'AWS Account Root User',
+    shortName: 'Root',
+    category: 'Security & Identity',
+    color: '#b91c1c',
+    defaultConfig: { mfaEnabled: false, usedForDailyAdmin: true, hasAccessKeys: false },
+    calculateMonthlyCost: () => estimate([{ label: 'Root user (no AWS charge)', amount: 0 }]),
+    getSpecSummary: (cfg) => `${cfg.mfaEnabled ? 'MFA on' : 'MFA OFF'} • ${cfg.usedForDailyAdmin ? 'used for daily admin' : 'break-glass only'}`,
+  },
+
+  'iam-group': {
+    type: 'iam-group',
+    name: 'IAM Group',
+    shortName: 'Group',
+    category: 'Security & Identity',
+    color: '#ea580c',
+    defaultConfig: { policy: 'None' },
+    calculateMonthlyCost: () => estimate([{ label: 'IAM group (no AWS charge)', amount: 0 }]),
+    getSpecSummary: (cfg) => `Policy: ${cfg.policy || 'None'}`,
+  },
+
+  'target-group': {
+    type: 'target-group',
+    name: 'ELB Target Group',
+    shortName: 'Target Group',
+    category: 'Networking',
+    color: '#f43f5e',
+    defaultConfig: { protocol: 'HTTP', port: 80, healthCheckEnabled: false, healthCheckPath: '/' },
+    calculateMonthlyCost: () => estimate([{ label: 'Target group (no charge; billed through the load balancer)', amount: 0 }]),
+    getSpecSummary: (cfg) => `${cfg.protocol}:${cfg.port} • health check ${cfg.healthCheckEnabled ? cfg.healthCheckPath : 'off'}`,
+  },
+
+  'acm-certificate': {
+    type: 'acm-certificate',
+    name: 'AWS Certificate Manager',
+    shortName: 'ACM Cert',
+    category: 'Security & Identity',
+    color: '#16a34a',
+    defaultConfig: { domainName: 'shop.example.com', status: 'Pending validation' },
+    calculateMonthlyCost: () => estimate([{ label: 'Public ACM certificates are free', amount: 0 }]),
+    getSpecSummary: (cfg) => `${cfg.domainName} • ${cfg.status}`,
+  },
+
+  'shield': {
+    type: 'shield',
+    name: 'AWS Shield',
+    shortName: 'Shield',
+    category: 'Security & Identity',
+    color: '#0284c7',
+    defaultConfig: { tier: 'Standard' },
+    calculateMonthlyCost: (cfg) => estimate([{ label: cfg.tier === 'Advanced' ? 'Shield Advanced ($3,000/month subscription)' : 'Shield Standard (automatic, no charge)', amount: cfg.tier === 'Advanced' ? 3000 : 0 }]),
+    getSpecSummary: (cfg) => `Shield ${cfg.tier} • DDoS protection`,
+  },
+
+  'guardduty': {
+    type: 'guardduty',
+    name: 'Amazon GuardDuty',
+    shortName: 'GuardDuty',
+    category: 'Security & Identity',
+    color: '#be123c',
+    defaultConfig: { enabled: false },
+    calculateMonthlyCost: (cfg) => estimate([{ label: 'GuardDuty (usage-based estimate)', amount: cfg.enabled ? 4 : 0 }]),
+    getSpecSummary: (cfg) => cfg.enabled ? 'Enabled • CloudTrail/VPC Flow/DNS log analysis' : 'Disabled',
+  },
+
+  'inspector': {
+    type: 'inspector',
+    name: 'Amazon Inspector',
+    shortName: 'Inspector',
+    category: 'Security & Identity',
+    color: '#7e22ce',
+    defaultConfig: { enabled: false },
+    calculateMonthlyCost: (cfg) => estimate([{ label: 'Inspector (usage-based estimate)', amount: cfg.enabled ? 3 : 0 }]),
+    getSpecSummary: (cfg) => cfg.enabled ? 'Enabled • EC2 vulnerability scanning' : 'Disabled',
+  },
+
+  'macie': {
+    type: 'macie',
+    name: 'Amazon Macie',
+    shortName: 'Macie',
+    category: 'Security & Identity',
+    color: '#0f766e',
+    defaultConfig: { enabled: false },
+    calculateMonthlyCost: (cfg) => estimate([{ label: 'Macie (usage-based estimate)', amount: cfg.enabled ? 5 : 0 }]),
+    getSpecSummary: (cfg) => cfg.enabled ? 'Enabled • S3 PII discovery' : 'Disabled',
+  },
+
+  'detective': {
+    type: 'detective',
+    name: 'Amazon Detective',
+    shortName: 'Detective',
+    category: 'Security & Identity',
+    color: '#4338ca',
+    defaultConfig: { enabled: false },
+    calculateMonthlyCost: (cfg) => estimate([{ label: 'Detective (usage-based estimate)', amount: cfg.enabled ? 4 : 0 }]),
+    getSpecSummary: (cfg) => cfg.enabled ? 'Enabled • root-cause investigation' : 'Disabled',
+  },
+
+  'rekognition': {
+    type: 'rekognition',
+    name: 'Amazon Rekognition',
+    shortName: 'Rekognition',
+    category: 'AI & Machine Learning',
+    color: '#0891b2',
+    defaultConfig: { feature: 'Label detection', imagesThousands: 10 },
+    calculateMonthlyCost: (cfg) => estimate([{ label: `Rekognition images (${cfg.imagesThousands ?? 0}K × $1.00/1K)`, amount: Number(cfg.imagesThousands || 0) }]),
+    getSpecSummary: (cfg) => String(cfg.feature),
+  },
+
+  'textract': {
+    type: 'textract',
+    name: 'Amazon Textract',
+    shortName: 'Textract',
+    category: 'AI & Machine Learning',
+    color: '#0d9488',
+    defaultConfig: { feature: 'Detect text only', pagesThousands: 5 },
+    calculateMonthlyCost: (cfg) => estimate([{ label: `Textract pages (${cfg.pagesThousands ?? 0}K × $1.50/1K)`, amount: Number(cfg.pagesThousands || 0) * 1.5 }]),
+    getSpecSummary: (cfg) => String(cfg.feature),
+  },
+
+  'comprehend': {
+    type: 'comprehend',
+    name: 'Amazon Comprehend',
+    shortName: 'Comprehend',
+    category: 'AI & Machine Learning',
+    color: '#7c3aed',
+    defaultConfig: { feature: 'Entity recognition', unitsMillions: 1 },
+    calculateMonthlyCost: (cfg) => estimate([{ label: 'Comprehend text units (estimate)', amount: Number(cfg.unitsMillions || 0) * 100 }]),
+    getSpecSummary: (cfg) => `${cfg.feature} • plain-text NLP`,
+  },
+
+  'transcribe': {
+    type: 'transcribe',
+    name: 'Amazon Transcribe',
+    shortName: 'Transcribe',
+    category: 'AI & Machine Learning',
+    color: '#db2777',
+    defaultConfig: { piiRedaction: false, audioMinutesThousands: 10 },
+    calculateMonthlyCost: (cfg) => estimate([{ label: `Transcribe audio (${cfg.audioMinutesThousands ?? 0}K min × $24/1K)`, amount: Number(cfg.audioMinutesThousands || 0) * 24 }]),
+    getSpecSummary: (cfg) => `Speech to text • PII redaction ${cfg.piiRedaction ? 'on' : 'off'}`,
+  },
+
+  'polly': {
+    type: 'polly',
+    name: 'Amazon Polly',
+    shortName: 'Polly',
+    category: 'AI & Machine Learning',
+    color: '#f59e0b',
+    defaultConfig: { engine: 'Neural' },
+    calculateMonthlyCost: () => estimate([{ label: 'Polly (estimate omitted)', amount: 0 }]),
+    getSpecSummary: (cfg) => `Text to speech • ${cfg.engine}`,
+  },
+
+  'lex': {
+    type: 'lex',
+    name: 'Amazon Lex',
+    shortName: 'Lex',
+    category: 'AI & Machine Learning',
+    color: '#2563eb',
+    defaultConfig: { channel: 'Chat' },
+    calculateMonthlyCost: () => estimate([{ label: 'Lex (estimate omitted)', amount: 0 }]),
+    getSpecSummary: (cfg) => `Conversational bot • ${cfg.channel}`,
+  },
+
+  'kendra': {
+    type: 'kendra',
+    name: 'Amazon Kendra',
+    shortName: 'Kendra',
+    category: 'AI & Machine Learning',
+    color: '#65a30d',
+    defaultConfig: { edition: 'Developer' },
+    calculateMonthlyCost: () => estimate([{ label: 'Kendra Developer edition (approx.)', amount: 810 }]),
+    getSpecSummary: (cfg) => `Enterprise search • ${cfg.edition}`,
+  },
+
+  'sagemaker': {
+    type: 'sagemaker',
+    name: 'Amazon SageMaker',
+    shortName: 'SageMaker',
+    category: 'AI & Machine Learning',
+    color: '#ea580c',
+    defaultConfig: { mode: 'Custom model training', trainingHours: 100 },
+    calculateMonthlyCost: (cfg) => estimate([{ label: `Training (${cfg.trainingHours ?? 0} hrs × $4.50/hr, estimate)`, amount: Number(cfg.trainingHours || 0) * 4.5 }]),
+    getSpecSummary: (cfg) => `${cfg.mode} • build/train/host your own models`,
   },
 };

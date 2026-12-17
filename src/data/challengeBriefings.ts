@@ -90,4 +90,34 @@ export const CHALLENGE_BRIEFINGS: Record<string, ChallengeBriefing> = {
     problem: 'The website returns 403, the audit logs are exposed and unversioned, there is no disaster recovery copy and everything stays in S3 Standard forever.',
     mission: 'Publish the assets read-only, make the audit logs private, version and replicate them to eu-central-1, and tier old logs to Standard-IA and Deep Archive.',
   },
+  'daily-06-iam-least-privilege-no-hardcoded-keys': {
+    headline: 'Root has no MFA, four engineers have personal permissions and a backup job runs on leaked-by-design keys',
+    situation: 'A security review of the AWS account found the root user used for daily admin work, four engineers (ali, omar, sara, mona) with permissions attached directly, and an EC2 backup worker storing IAM user access keys on disk.',
+    problem: 'One phished root password means total loss, access drifts user by user, and the long-lived keys never expire and can leak through snapshots and images.',
+    mission: 'Turn on root MFA and stop using it, move the engineers into Developers and Operations groups with scoped policies, and replace the backup keys with an EC2 role that can only s3:PutObject to prod-db-backups.',
+  },
+  'daily-07-two-tier-public-private-vpc-nat': {
+    headline: 'The backend servers are on the public internet just so they can download patches',
+    situation: 'A VPC (10.0.0.0/16) has one public subnet holding both web servers and backend app servers, with a single route table sending everything to the Internet Gateway.',
+    problem: 'The backend is directly reachable from the internet, everything lives in one AZ, and there is no private path out for OS and security updates.',
+    mission: 'Build two public and two private subnets across two AZs, keep the web tier public, move the backend to private subnets that reach the internet only through a NAT Gateway placed in a public subnet.',
+  },
+  'daily-08-alb-path-routing-tls-auto-scaling': {
+    headline: 'The store runs on one server over plain HTTP and falls over every Friday',
+    situation: 'A web store is a single EC2 instance serving the website and its API over unencrypted HTTP straight from the internet.',
+    problem: 'Customer traffic is not encrypted, one instance in one AZ is a single point of failure, and Friday peaks overload it.',
+    mission: 'Put an ALB with an ACM certificate in front, route /api/* to api-tg and the rest to web-tg, and run the web tier in an Auto Scaling Group over two AZs that scales on 60% CPU and on a Friday schedule.',
+  },
+  'daily-09-defense-in-depth-waf-kms-secrets-detection': {
+    headline: 'A working production stack with no layers of defense',
+    situation: 'A public ALB sends traffic to EC2 instances in private subnets that talk to an RDS database, and an S3 bucket holds customer PII.',
+    problem: 'There is no web application firewall, the DB password is hardcoded, storage is unencrypted and nothing detects or investigates attacks.',
+    mission: 'Add WAF and Shield at the edge, Cognito and rotating Secrets Manager credentials, a customer managed KMS key with Macie on the PII bucket, and GuardDuty, Inspector and Detective.',
+  },
+  'daily-10-ai-support-document-pipeline': {
+    headline: 'Unsafe avatars, hand-typed invoices and angry callers nobody hears',
+    situation: 'Three S3 buckets collect user avatars, scanned PDF invoices and support call recordings, and an escalation queue waits for urgent complaints.',
+    problem: 'Avatars are published unchecked, finance retypes invoices and call audio with customer PII is never analysed.',
+    mission: 'Wire managed AI services only: Rekognition moderation for avatars, Textract for invoices, and Transcribe with PII redaction into Comprehend sentiment analysis feeding the escalation queue.',
+  },
 };

@@ -61,6 +61,13 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
     { key: 'subnetIds', label: 'Also attached to subnets (multi-AZ)', type: 'subnet-multi' },
     { key: 'lcuEstimate', label: 'LCU Estimate', type: 'number', step: 1 },
     { key: 'dataProcessedGb', label: 'Data Processed (GB/mo)', type: 'number' },
+    { key: 'loadBalancerType', label: 'Load balancer type', type: 'select', options: ['Application (ALB)', 'Network (NLB)', 'Gateway (GWLB)'], onlyIfSet: true },
+    { key: 'listenerProtocol', label: 'Listener protocol', type: 'select', options: ['HTTP', 'HTTPS'], onlyIfSet: true },
+    { key: 'listenerPort', label: 'Listener port', type: 'number', step: 1, onlyIfSet: true },
+    { key: 'certificateId', label: 'ACM certificate on the listener', type: 'node-select', nodeType: 'acm-certificate', onlyIfSet: true },
+    { key: 'defaultTargetGroupId', label: 'Default rule (/*) forwards to', type: 'node-select', nodeType: 'target-group', onlyIfSet: true },
+    { key: 'apiPathPattern', label: 'Path rule pattern', type: 'text', onlyIfSet: true },
+    { key: 'apiTargetGroupId', label: 'Path rule forwards to', type: 'node-select', nodeType: 'target-group', onlyIfSet: true },
   ],
   vpce: [
     {
@@ -153,6 +160,13 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
     { key: 'desiredCapacity', label: 'Desired Capacity', type: 'number', step: 1, min: 0 },
     { key: 'maxCapacity', label: 'Max Capacity', type: 'number', step: 1, min: 0 },
     { key: 'subnetIds', label: 'Also spans subnets (multi-AZ)', type: 'subnet-multi' },
+    { key: 'targetGroupId', label: 'Registers with target group', type: 'node-select', nodeType: 'target-group', onlyIfSet: true },
+    { key: 'healthCheckType', label: 'Health check type', type: 'select', options: ['EC2', 'ELB'], onlyIfSet: true },
+    { key: 'targetTrackingEnabled', label: 'Target tracking policy (CPU)', type: 'checkbox', onlyIfSet: true },
+    { key: 'targetCpuPercent', label: 'Target average CPU (%)', type: 'number', step: 1, onlyIfSet: true },
+    { key: 'scheduledScalingEnabled', label: 'Scheduled scaling action', type: 'checkbox', onlyIfSet: true },
+    { key: 'scheduledRecurrence', label: 'Schedule (cron)', type: 'text', onlyIfSet: true },
+    { key: 'scheduledMinCapacity', label: 'Scheduled min capacity', type: 'number', step: 1, onlyIfSet: true },
     { key: 'rootVolumeGb', label: 'Root Volume (GB)', type: 'number' },
     { key: 'osPatchingOwner', label: 'Shared responsibility · who patches the guest OS?', type: 'select', options: ['Not set', 'Customer', 'AWS'] },
     { key: 'guestFirewallOwner', label: 'Shared responsibility · who configures security groups / guest firewall?', type: 'select', options: ['Not set', 'Customer', 'AWS'] },
@@ -261,8 +275,9 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
       key: 'policy',
       label: 'Attached Policy',
       type: 'select',
-      options: ['AdministratorAccess', 'PowerUserAccess', 'ReadOnlyAccess', 'Scoped: user-prefixed S3 read/write'],
+      options: ['None', 'AdministratorAccess', 'PowerUserAccess', 'ReadOnlyAccess', 'Scoped: user-prefixed S3 read/write'],
     },
+    { key: 'groupId', label: 'Member of IAM group', type: 'node-select', nodeType: 'iam-group', onlyIfSet: true },
   ],
   'iam-role': [
     {
@@ -281,6 +296,7 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
         'ReadOnlyAccess',
         'Scoped: user-prefixed S3 read/write',
         'Scoped: Secrets Manager + KMS decrypt',
+        'Scoped: s3:PutObject on prod-db-backups/*',
       ],
     },
   ],
@@ -292,6 +308,8 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
   waf: [
     { key: 'managedRuleGroups', label: 'Managed Rule Groups', type: 'number', step: 1, min: 0 },
     { key: 'rateBasedRule', label: 'Rate-based rule', type: 'checkbox' },
+    { key: 'sqliManagedRules', label: 'AWS Managed SQL injection rule group', type: 'checkbox', onlyIfSet: true },
+    { key: 'customStringMatchBlock', label: 'Custom string-match block rule', type: 'checkbox', onlyIfSet: true },
     { key: 'requestsMillions', label: 'Requests inspected (millions/mo)', type: 'number' },
   ],
   'secrets-manager': [
@@ -302,6 +320,69 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
   kms: [
     { key: 'keyType', label: 'Key Type', type: 'select', options: ['Customer managed (CMK)', 'AWS managed'] },
     { key: 'keyRotation', label: 'Automatic key rotation', type: 'checkbox' },
+  ],
+  'iam-root': [
+    { key: 'mfaEnabled', label: 'MFA enabled on the root user', type: 'checkbox' },
+    { key: 'usedForDailyAdmin', label: 'Used for daily administration', type: 'checkbox' },
+    { key: 'hasAccessKeys', label: 'Has root access keys', type: 'checkbox' },
+  ],
+  'iam-group': [
+    { key: 'policy', label: 'Attached Policy', type: 'select', options: ['None','AdministratorAccess','AmazonS3FullAccess','AmazonEC2FullAccess','Custom: S3 read/write on app buckets','Custom: EC2 start/stop/describe'] },
+  ],
+  'target-group': [
+    { key: 'protocol', label: 'Protocol', type: 'select', options: ['HTTP','HTTPS','TCP'] },
+    { key: 'port', label: 'Port', type: 'number', step: 1 },
+    { key: 'healthCheckEnabled', label: 'Health checks enabled', type: 'checkbox' },
+    { key: 'healthCheckPath', label: 'Health check path', type: 'text' },
+  ],
+  'acm-certificate': [
+    { key: 'domainName', label: 'Domain name', type: 'text' },
+    { key: 'status', label: 'Status', type: 'select', options: ['Pending validation','Issued'] },
+  ],
+  'shield': [
+    { key: 'tier', label: 'Tier', type: 'select', options: ['Standard','Advanced'] },
+  ],
+  'guardduty': [
+    { key: 'enabled', label: 'Enabled', type: 'checkbox' },
+  ],
+  'inspector': [
+    { key: 'enabled', label: 'Enabled', type: 'checkbox' },
+  ],
+  'detective': [
+    { key: 'enabled', label: 'Enabled', type: 'checkbox' },
+  ],
+  'macie': [
+    { key: 'enabled', label: 'Enabled', type: 'checkbox' },
+    { key: 'targetBucketId', label: 'Monitored S3 bucket', type: 'node-select', nodeType: 's3' },
+  ],
+  'rekognition': [
+    { key: 'feature', label: 'Feature', type: 'select', options: ['Label detection','Content moderation','Face detection'] },
+    { key: 'imagesThousands', label: 'Images (thousands/mo)', type: 'number' },
+  ],
+  'textract': [
+    { key: 'feature', label: 'Feature', type: 'select', options: ['Detect text only','Forms & Tables (AnalyzeDocument)','Expense (invoices)'] },
+    { key: 'pagesThousands', label: 'Pages (thousands/mo)', type: 'number' },
+  ],
+  'comprehend': [
+    { key: 'feature', label: 'Feature', type: 'select', options: ['Entity recognition','Sentiment analysis','PII detection','Key phrases'] },
+    { key: 'unitsMillions', label: 'Text units (millions/mo)', type: 'number' },
+  ],
+  'transcribe': [
+    { key: 'piiRedaction', label: 'PII redaction', type: 'checkbox' },
+    { key: 'audioMinutesThousands', label: 'Audio (thousand minutes/mo)', type: 'number' },
+  ],
+  'polly': [
+    { key: 'engine', label: 'Engine', type: 'select', options: ['Standard','Neural'] },
+  ],
+  'lex': [
+    { key: 'channel', label: 'Channel', type: 'select', options: ['Chat','Voice'] },
+  ],
+  'kendra': [
+    { key: 'edition', label: 'Edition', type: 'select', options: ['Developer','Enterprise'] },
+  ],
+  'sagemaker': [
+    { key: 'mode', label: 'Mode', type: 'select', options: ['Custom model training','Inference endpoint'] },
+    { key: 'trainingHours', label: 'Training hours/mo', type: 'number' },
   ],
   'vpc-peering': [
     { key: 'requesterVpcId', label: 'Requester VPC ID', type: 'text' },
@@ -327,6 +408,8 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
     { key: 'iops', label: 'Provisioned IOPS', type: 'number', step: 100 },
     { key: 'throughputMbps', label: 'Throughput (MB/s)', type: 'range', step: 1, min: 125, max: 1000 },
     { key: 'deleteOnTermination', label: 'Delete on instance termination', type: 'checkbox', onlyIfSet: true },
+    { key: 'encrypted', label: 'Encrypted', type: 'checkbox', onlyIfSet: true },
+    { key: 'kmsKeyId', label: 'KMS key', type: 'node-select', nodeType: 'kms', onlyIfSet: true },
   ],
   'ebs-snapshot': [
     { key: 'storageGb', label: 'Snapshot size (GB)', type: 'number' },
@@ -349,6 +432,7 @@ const CONFIG_FIELDS: Record<AwsServiceType, ConfigField[]> = {
       options: S3_POLICY_OPTIONS,
     },
     { key: 'encryption', label: 'Encryption at Rest', type: 'select', options: ['none', 'SSE-S3', 'SSE-KMS'] },
+    { key: 'kmsKeyId', label: 'KMS key (SSE-KMS)', type: 'node-select', nodeType: 'kms', onlyIfSet: true },
     { key: 'bucketRegion', label: 'Bucket Region', type: 'select', options: [S3_PROJECT_REGION, ...Object.keys(AWS_REGIONS)], onlyIfSet: true },
     { key: 'staticWebsiteHosting', label: 'Static website hosting', type: 'checkbox', onlyIfSet: true },
     { key: 'versioning', label: 'Bucket Versioning', type: 'select', options: S3_VERSIONING_OPTIONS, onlyIfSet: true },

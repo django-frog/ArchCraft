@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Boxes,
+  Brain,
   Cpu,
   Database,
   HardDrive,
@@ -25,6 +26,7 @@ const CATEGORY_ICONS: Record<ServiceCategory, LucideIcon> = {
   Storage: HardDrive,
   'Integration & Edge': Waypoints,
   'Security & Identity': ShieldCheck,
+  'AI & Machine Learning': Brain,
 };
 
 const CATEGORY_ORDER: ServiceCategory[] = [
@@ -34,6 +36,7 @@ const CATEGORY_ORDER: ServiceCategory[] = [
   'Storage',
   'Integration & Edge',
   'Security & Identity',
+  'AI & Machine Learning',
 ];
 
 interface PaletteEntry {
@@ -64,6 +67,7 @@ export default function Sidebar() {
       Storage: [],
       'Integration & Edge': [],
       'Security & Identity': [],
+      'AI & Machine Learning': [],
     };
 
     (Object.keys(AWS_CATALOG) as AwsServiceType[]).forEach((type) => {

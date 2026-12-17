@@ -243,6 +243,26 @@ export default function EdgeInspector({ edge, nodes, onUpdate, onUpdateMeta }: E
         </select>
       </label>
 
+      {edge.data?.credential !== undefined && (
+        <label className="block">
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-ink-5">
+            Credential used
+          </span>
+          <select
+            className={fieldClass}
+            value={edge.data.credential}
+            onChange={(event) => {
+              const credential = event.target.value as 'AccessKey' | 'IAM Role' | 'None';
+              onUpdate(edge.id, { credential, label: credential === 'AccessKey' ? '🔑 AccessKey' : credential === 'IAM Role' ? 'IAM role (temporary credentials)' : 'No credential' });
+            }}
+          >
+            <option value="AccessKey">AccessKey (static IAM user keys on disk)</option>
+            <option value="IAM Role">IAM Role (instance profile, temporary credentials)</option>
+            <option value="None">None</option>
+          </select>
+        </label>
+      )}
+
       <label className="block">
         <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-ink-5">
           Relationship

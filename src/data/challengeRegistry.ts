@@ -2,6 +2,46 @@ import type { AppEdge, AppNode } from '../store/useArchStore';
 import type { AwsPricesFile, SecurityGroup } from '../types/architecture';
 import { evaluateChallenge01, summarizeResilience } from '../utils/challenge01Evaluator';
 import { evaluateChallenge04 } from '../utils/challenge04Evaluator';
+import { evaluateChallenge14, summarizeIam } from '../utils/challenge14Evaluator';
+import {
+  CHALLENGE_14_GOALS,
+  CHALLENGE_14_HINTS,
+  CHALLENGE_14_METADATA,
+  CHALLENGE_14_SYMPTOMS,
+  createChallenge14Scenario,
+} from './challenge14';
+import { evaluateChallenge15, summarizeVpc } from '../utils/challenge15Evaluator';
+import {
+  CHALLENGE_15_GOALS,
+  CHALLENGE_15_HINTS,
+  CHALLENGE_15_METADATA,
+  CHALLENGE_15_SYMPTOMS,
+  createChallenge15Scenario,
+} from './challenge15';
+import { evaluateChallenge16, summarizeElasticity } from '../utils/challenge16Evaluator';
+import {
+  CHALLENGE_16_GOALS,
+  CHALLENGE_16_HINTS,
+  CHALLENGE_16_METADATA,
+  CHALLENGE_16_SYMPTOMS,
+  createChallenge16Scenario,
+} from './challenge16';
+import { evaluateChallenge17, summarizeSecurity } from '../utils/challenge17Evaluator';
+import {
+  CHALLENGE_17_GOALS,
+  CHALLENGE_17_HINTS,
+  CHALLENGE_17_METADATA,
+  CHALLENGE_17_SYMPTOMS,
+  createChallenge17Scenario,
+} from './challenge17';
+import { evaluateChallenge18, summarizeAi } from '../utils/challenge18Evaluator';
+import {
+  CHALLENGE_18_GOALS,
+  CHALLENGE_18_HINTS,
+  CHALLENGE_18_METADATA,
+  CHALLENGE_18_SYMPTOMS,
+  createChallenge18Scenario,
+} from './challenge18';
 import { evaluateChallenge13, summarizeS3 } from '../utils/challenge13Evaluator';
 import { evaluateChallenge12, summarizeStorage } from '../utils/challenge12Evaluator';
 import { evaluateChallenge11, meterChallenge11, summarizePacketPath } from '../utils/challenge11Evaluator';
@@ -794,7 +834,242 @@ const challenge13: ChallengeEntry = {
   },
 };
 
-export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04, challenge05, challenge06, challenge07, challenge08, challenge09, challenge10, challenge11, challenge12, challenge13].map(
+
+const challenge14: ChallengeEntry = {
+  track: 'daily',
+  ...CHALLENGE_14_METADATA,
+  symptoms: [...CHALLENGE_14_SYMPTOMS],
+  goals: [...CHALLENGE_14_GOALS],
+  hints: [...CHALLENGE_14_HINTS],
+  createScenario: createChallenge14Scenario,
+  evaluate: ({ nodes, edges }) => evaluateChallenge14(nodes, edges),
+  debrief: [
+    { heading: 'Root is for break-glass only', body: 'The root user cannot be restricted by IAM policies. Enable MFA, delete root access keys, lock the credentials away and do daily work as IAM users or federated identities. A few tasks (closing the account, changing the support plan) still require root.' },
+    { heading: 'Groups scale, user policies drift', body: 'Attach policies to IAM groups and put users in them. Moving someone between teams is one change, and an audit reads the group instead of every user. Prefer least privilege: grant only the actions and resources the job needs.' },
+    { heading: 'Roles replace access keys on AWS compute', body: 'An EC2 instance profile gives the instance temporary credentials from STS that rotate automatically and never touch the disk. Scope the role to exactly s3:PutObject on arn:aws:s3:::prod-db-backups/* and trust only ec2.amazonaws.com.' },
+  ],
+  solvedReview: {
+    title: 'Challenge Solved — Least Privilege, No Hardcoded Keys',
+    subtitle: 'Root is locked down, permissions flow through groups and the backup worker uses temporary role credentials.',
+    debriefHeading: 'SAA-C03 IAM debrief',
+    columns: { before: 'Start', after: 'Now' },
+    metricsTitle: 'Design posture',
+    comparison: [
+      { topic: 'Root account', before: 'No MFA, used daily.', after: 'MFA on, break-glass only.' },
+      { topic: 'Human access', before: 'Policies attached to four users.', after: 'Developers and Operations groups with scoped policies.' },
+      { topic: 'Backup worker', before: 'Static AKIA key on disk.', after: 'EC2 instance-profile role, s3:PutObject on one bucket path.' },
+    ],
+    examTraps: [
+      { heading: 'Roles over keys', body: 'Any answer that stores access keys on an EC2 instance is wrong. Use an IAM role for EC2; keys are for humans or systems outside AWS.' },
+      { heading: 'Groups hold permissions', body: 'Groups cannot be nested and cannot be a Principal in a resource policy, but they are the right way to manage permissions for many users.' },
+      { heading: 'MFA on root first', body: 'The first hardening step for a new account is MFA on the root user, not creating more admins.' },
+    ],
+    metrics: ({ before, after }) => {
+      const b = summarizeIam(before.nodes, before.edges);
+      const a = summarizeIam(after.nodes, after.edges);
+      return {
+        rows: [
+          ['Root account', b.root, a.root],
+          ['Human access', b.users, a.users],
+          ['Backup credential', b.backup, a.backup],
+        ],
+        notes: [],
+      };
+    },
+    costNarrative: (b, a) =>
+      `IAM changes are free: the estimate does not change (${a >= b ? '+' : '−'}${formatUsd(Math.abs(a - b))}/mo).`,
+  },
+};
+
+const challenge15: ChallengeEntry = {
+  track: 'daily',
+  ...CHALLENGE_15_METADATA,
+  symptoms: [...CHALLENGE_15_SYMPTOMS],
+  goals: [...CHALLENGE_15_GOALS],
+  hints: [...CHALLENGE_15_HINTS],
+  createScenario: createChallenge15Scenario,
+  evaluate: ({ nodes, edges }) => evaluateChallenge15(nodes, edges),
+  debrief: [
+    { heading: 'A subnet is public because of its route table', body: 'A public subnet has a route 0.0.0.0/0 to an Internet Gateway; a private subnet does not. Instances in public subnets also need a public or Elastic IP to be reachable.' },
+    { heading: 'NAT Gateway: outbound only, and in a public subnet', body: 'A NAT Gateway lets private instances start connections to the internet (patches, APIs) while blocking unsolicited inbound traffic. It needs a public IP and must sit in a public subnet because its own traffic leaves through the Internet Gateway. Put one NAT per AZ for resilience.' },
+    { heading: 'AWS reserves 5 addresses per subnet', body: 'The first four and the last address of every subnet are reserved (network, VPC router, DNS, future use, broadcast), so a /24 gives 251 usable IPs, not 256.' },
+  ],
+  solvedReview: {
+    title: 'Challenge Solved — Isolated Backend with Safe Outbound Access',
+    subtitle: 'Web servers are public, the backend is private, and a NAT Gateway in a public subnet gives it outbound-only internet.',
+    debriefHeading: 'SAA-C03 VPC debrief',
+    columns: { before: 'Start', after: 'Now' },
+    metricsTitle: 'Design posture',
+    comparison: [
+      { topic: 'Subnets', before: 'One public subnet in one AZ.', after: 'Public and private subnets in two AZs.' },
+      { topic: 'Backend servers', before: 'Public IPs, route to the IGW.', after: 'Private, outbound via NAT only.' },
+      { topic: 'Patching', before: 'Direct from the internet.', after: 'Through a NAT Gateway in a public subnet.' },
+    ],
+    examTraps: [
+      { heading: 'NAT in a private subnet', body: 'A NAT Gateway in a private subnet cannot reach the Internet Gateway, so the private route table points at a dead end and traffic is dropped.' },
+      { heading: 'Bastion vs NAT', body: 'A NAT Gateway is for outbound traffic from private instances. Inbound admin access needs a bastion or Session Manager, not NAT.' },
+      { heading: 'Per-AZ NAT', body: 'A single NAT is a single AZ point of failure; exam answers for high availability use one NAT Gateway per AZ with per-AZ route tables.' },
+    ],
+    metrics: ({ before, after }) => {
+      const b = summarizeVpc(before.nodes);
+      const a = summarizeVpc(after.nodes);
+      return {
+        rows: [
+          ['Subnets', b.subnets, a.subnets],
+          ['Web tier', b.web, a.web],
+          ['Backend tier', b.backend, a.backend],
+          ['Egress', b.nat, a.nat],
+        ],
+        notes: [],
+      };
+    },
+    costNarrative: (b, a) =>
+      `A NAT Gateway adds about ${a >= b ? '+' : '−'}${formatUsd(Math.abs(a - b))}/mo (hourly charge plus data processing). It buys private, patchable backend servers.`,
+  },
+};
+
+const challenge16: ChallengeEntry = {
+  track: 'daily',
+  ...CHALLENGE_16_METADATA,
+  symptoms: [...CHALLENGE_16_SYMPTOMS],
+  goals: [...CHALLENGE_16_GOALS],
+  hints: [...CHALLENGE_16_HINTS],
+  createScenario: createChallenge16Scenario,
+  evaluate: ({ nodes, edges }) => evaluateChallenge16(nodes, edges),
+  debrief: [
+    { heading: 'ALB for Layer 7 routing', body: 'Application Load Balancers route by host, path or header. Listener rules send /api/* to one target group and everything else to another. NLB (Layer 4) has no path rules and GWLB inserts security appliances.' },
+    { heading: 'TLS termination with ACM', body: 'Attach an ACM certificate to an HTTPS listener on 443 and the ALB decrypts traffic, offloading TLS from instances. Public ACM certificates are free and renew automatically once validated.' },
+    { heading: 'Scale on metrics and on the calendar', body: 'Target tracking keeps a metric (average CPU 60%) near a target. Scheduled actions change capacity at known times such as a Friday peak. Spread the group across two AZs and use ELB health checks so unhealthy instances are replaced.' },
+  ],
+  solvedReview: {
+    title: 'Challenge Solved — Secure, Routed and Elastic',
+    subtitle: 'HTTPS terminates at the ALB, paths are routed to the right target groups and the fleet scales itself.',
+    debriefHeading: 'SAA-C03 ELB and Auto Scaling debrief',
+    columns: { before: 'Start', after: 'Now' },
+    metricsTitle: 'Design posture',
+    comparison: [
+      { topic: 'Entry point', before: 'Raw HTTP to one instance.', after: 'ALB with HTTPS and an ACM certificate.' },
+      { topic: 'Routing', before: 'Everything hits one box.', after: '/api/* → api-tg, default → web-tg.' },
+      { topic: 'Capacity', before: 'One instance.', after: 'ASG 2–6 across two AZs, CPU target tracking plus Friday schedule.' },
+    ],
+    examTraps: [
+      { heading: 'ALB vs NLB', body: 'Path-based routing is an ALB feature. NLB is for TCP/UDP/TLS at extreme performance or static IPs.' },
+      { heading: 'Target tracking vs scheduled', body: 'Use target tracking for reactive scaling and scheduled scaling when the peak is predictable; they can be combined.' },
+      { heading: 'ELB health checks', body: 'With only EC2 status checks an ASG will not replace an instance whose application has failed; choose the ELB health check type.' },
+    ],
+    metrics: ({ before, after }) => {
+      const b = summarizeElasticity(before.nodes, before.edges);
+      const a = summarizeElasticity(after.nodes, after.edges);
+      return {
+        rows: [
+          ['Entry point', b.entry, a.entry],
+          ['Compute', b.compute, a.compute],
+          ['Scaling', b.scaling, a.scaling],
+        ],
+        notes: [],
+      };
+    },
+    costNarrative: (b, a) =>
+      `The elastic design changes the estimate by ${a >= b ? '+' : '−'}${formatUsd(Math.abs(a - b))}/mo (ALB, extra instances).`,
+  },
+};
+
+const challenge17: ChallengeEntry = {
+  track: 'daily',
+  ...CHALLENGE_17_METADATA,
+  symptoms: [...CHALLENGE_17_SYMPTOMS],
+  goals: [...CHALLENGE_17_GOALS],
+  hints: [...CHALLENGE_17_HINTS],
+  createScenario: createChallenge17Scenario,
+  evaluate: ({ nodes, edges }) => evaluateChallenge17(nodes, edges),
+  debrief: [
+    { heading: 'Layered defenses', body: 'WAF blocks Layer 7 attacks such as SQL injection at the ALB, Shield covers DDoS, Cognito authenticates users, Secrets Manager removes hardcoded credentials and rotates them, KMS encrypts data at rest and Macie, GuardDuty, Inspector and Detective find and investigate problems.' },
+    { heading: 'Customer managed keys', body: 'A customer managed KMS key gives you the key policy, automatic rotation, audit in CloudTrail and the ability to disable it. Use the same CMK for S3 (SSE-KMS), EBS and RDS where one control point is useful.' },
+    { heading: 'Know the detection services', body: 'GuardDuty analyses logs (CloudTrail, VPC Flow, DNS) for threats; Inspector scans workloads for vulnerabilities; Macie finds PII in S3; Detective builds graphs for root-cause investigation.' },
+  ],
+  solvedReview: {
+    title: 'Challenge Solved — Defense in Depth',
+    subtitle: 'Every layer from the edge to the data now has a control and a detective.',
+    debriefHeading: 'SAA-C03 security services debrief',
+    columns: { before: 'Start', after: 'Now' },
+    metricsTitle: 'Design posture',
+    comparison: [
+      { topic: 'Edge', before: 'ALB open to everything.', after: 'WAF (SQLi + custom rule) and Shield on the ALB.' },
+      { topic: 'Secrets', before: 'DB password in app config.', after: 'Secrets Manager with automatic rotation.' },
+      { topic: 'Data', before: 'Unencrypted S3, EBS and RDS.', after: 'One customer managed KMS key, Macie on the PII bucket.' },
+      { topic: 'Detection', before: 'None.', after: 'GuardDuty, Inspector and Detective on.' },
+    ],
+    examTraps: [
+      { heading: 'Which service finds what', body: 'PII in S3 is Macie, threats from logs is GuardDuty, software vulnerabilities is Inspector, investigation is Detective.' },
+      { heading: 'SQL injection', body: 'SQL injection and XSS are blocked by WAF, not by security groups or NACLs.' },
+      { heading: 'Rotation', body: 'Automatic rotation of database credentials points to Secrets Manager.' },
+    ],
+    metrics: ({ before, after }) => {
+      const b = summarizeSecurity(before.nodes, before.edges);
+      const a = summarizeSecurity(after.nodes, after.edges);
+      return {
+        rows: [
+          ['WAF on the ALB', b.waf, a.waf],
+          ['DB credentials', b.secrets, a.secrets],
+          ['Encryption', b.encryption, a.encryption],
+          ['Detection', b.detection, a.detection],
+        ],
+        notes: [],
+      };
+    },
+    costNarrative: (b, a) =>
+      `The security services add ${a >= b ? '+' : '−'}${formatUsd(Math.abs(a - b))}/mo (WAF, KMS, Secrets Manager, GuardDuty, Inspector, Macie, Detective at this scale).`,
+  },
+};
+
+const challenge18: ChallengeEntry = {
+  track: 'daily',
+  ...CHALLENGE_18_METADATA,
+  symptoms: [...CHALLENGE_18_SYMPTOMS],
+  goals: [...CHALLENGE_18_GOALS],
+  hints: [...CHALLENGE_18_HINTS],
+  createScenario: createChallenge18Scenario,
+  evaluate: ({ nodes, edges }) => evaluateChallenge18(nodes, edges),
+  debrief: [
+    { heading: 'Use the managed AI service that matches the data', body: 'Rekognition analyses images and video (including content moderation), Textract extracts text, forms and tables from scanned documents, Transcribe converts speech to text (with PII redaction) and Comprehend analyses text (sentiment, entities, PII).' },
+    { heading: 'Textract vs Comprehend', body: 'Comprehend cannot read a scanned PDF because it needs digital text. Textract is the OCR step that produces text and structure from images of documents.' },
+    { heading: 'Do not build what you can call', body: 'SageMaker is for custom models you train yourself. When a pre-trained API meets the requirement it is faster, cheaper and needs no ML team.' },
+  ],
+  solvedReview: {
+    title: 'Challenge Solved — Managed AI Pipeline',
+    subtitle: 'Images are moderated, invoices become structured data and angry callers are escalated, all with managed APIs.',
+    debriefHeading: 'SAA-C03 AI services debrief',
+    columns: { before: 'Start', after: 'Now' },
+    metricsTitle: 'Design posture',
+    comparison: [
+      { topic: 'Avatars', before: 'Published unchecked.', after: 'Rekognition content moderation.' },
+      { topic: 'Invoices', before: 'Retyped by hand.', after: 'Textract forms and tables.' },
+      { topic: 'Calls', before: 'Unheard audio with PII.', after: 'Transcribe (redacted) → Comprehend sentiment → escalation queue.' },
+    ],
+    examTraps: [
+      { heading: 'Textract, not Comprehend, for PDFs', body: 'Extracting fields or tables from scanned documents is Textract.' },
+      { heading: 'Redact before analysing', body: 'Turn on Transcribe PII redaction so downstream services and humans never see raw PII.' },
+      { heading: 'No SageMaker by default', body: 'Pick SageMaker only when no managed AI service covers the use case.' },
+    ],
+    metrics: ({ before, after }) => {
+      const b = summarizeAi(before.nodes, before.edges);
+      const a = summarizeAi(after.nodes, after.edges);
+      return {
+        rows: [
+          ['Avatars', b.avatars, a.avatars],
+          ['Invoices', b.invoices, a.invoices],
+          ['Calls', b.calls, a.calls],
+          ['Custom models', b.models, a.models],
+        ],
+        notes: [],
+      };
+    },
+    costNarrative: (b, a) =>
+      `The managed AI services change the estimate by ${a >= b ? '+' : '−'}${formatUsd(Math.abs(a - b))}/mo at this volume, with no model training or hosting cost.`,
+  },
+};
+
+export const CHALLENGES: ChallengeEntry[] = [challenge01, challenge02, challenge03, challenge04, challenge05, challenge06, challenge07, challenge08, challenge09, challenge10, challenge11, challenge12, challenge13, challenge14, challenge15, challenge16, challenge17, challenge18].map(
   (entry) => ({ ...entry, briefing: CHALLENGE_BRIEFINGS[entry.id] })
 );
 

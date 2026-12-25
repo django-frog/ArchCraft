@@ -81,6 +81,7 @@ aws-archcraft/
 │   │   ├── ExportModal.tsx
 │   │   ├── ImportModal.tsx
 │   │   ├── InspectorPanel.tsx
+│   │   ├── OnboardingView.tsx
 │   │   ├── SecurityGroupModal.tsx
 │   │   ├── ShareModal.tsx
 │   │   ├── Sidebar.tsx
@@ -88,7 +89,7 @@ aws-archcraft/
 │   ├── data/
 │   │   ├── awsCatalog.ts          # Service definitions, defaults & cost formulas
 │   │   ├── pricingData.ts         # Region rates & built-in fallbacks
-│   │   └── starterTemplates.ts    # Blank / 3-tier / serverless templates
+│   │   └── starterTemplates.ts    # Optional manual 3-tier / serverless templates
 │   ├── hooks/
 │   │   └── useArchitectureLint.ts
 │   ├── store/

@@ -10,6 +10,7 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Waypoints,
   type LucideIcon,
 } from 'lucide-react';
@@ -17,6 +18,7 @@ import { AWS_CATALOG, multiAzSubnetConfig } from '../data/awsCatalog';
 import { useArchStore } from '../store/useArchStore';
 import { useUiStore } from '../store/useUiStore';
 import { serviceTextColor } from '../theme';
+import { confirmAndClearCanvas } from '../utils/canvasReset';
 import type { AwsServiceType, ServiceCategory } from '../types/architecture';
 
 const CATEGORY_ICONS: Record<ServiceCategory, LucideIcon> = {
@@ -44,10 +46,9 @@ interface PaletteEntry {
   variant?: 'multi-az';
 }
 
-const TEMPLATES: { key: 'three-tier' | 'serverless-event' | 'blank'; title: string; description: string }[] = [
+const TEMPLATES: { key: 'three-tier' | 'serverless-event'; title: string; description: string }[] = [
   { key: 'three-tier', title: '3-Tier Web App', description: 'VPC, ALB tier, app workers, cache & RDS' },
   { key: 'serverless-event', title: 'Serverless API', description: 'CloudFront → Lambda → SQS → DynamoDB' },
-  { key: 'blank', title: 'Blank Canvas', description: 'Start from an empty diagram' },
 ];
 
 export default function Sidebar() {
@@ -175,6 +176,17 @@ export default function Sidebar() {
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          onClick={() => void confirmAndClearCanvas()}
+          className="mt-2 flex w-full items-center gap-2 rounded-lg border border-line bg-surface-2/60 px-2.5 py-2 text-left transition-colors hover:border-danger/50 hover:bg-surface-3/70"
+        >
+          <Trash2 size={13} className="shrink-0 text-ink-5" />
+          <span>
+            <span className="block text-[11px] font-semibold text-ink-2">Clear Canvas</span>
+            <span className="block text-[9px] leading-snug text-ink-5">Empty diagram, no starter nodes</span>
+          </span>
+        </button>
       </div>
     </aside>
   );

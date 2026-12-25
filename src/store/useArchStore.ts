@@ -37,6 +37,9 @@ import {
 export type AppNode = Node<AwsNodeData>;
 export type AppEdge = Edge<AwsEdgeData>;
 
+export const ARCH_SESSION_STORAGE_KEY = 'aws-archcraft-session-v1';
+export const BLANK_PROJECT_NAME = 'Untitled AWS Architecture';
+
 /** Realistic protocol/port defaults inferred from the two services being connected. */
 const isSide = (h: string | null | undefined): h is EdgeSide => h === 'top' || h === 'right' || h === 'bottom' || h === 'left';
 
@@ -172,6 +175,8 @@ interface ArchState {
   deleteSecurityGroup: (sgId: string) => void;
 
   loadTemplate: (templateKey: 'three-tier' | 'serverless-event' | 'blank') => void;
+  /** Empties the canvas (nodes, edges, security groups, camera and selection). */
+  clearCanvas: () => void;
   /** Replaces the whole canvas with a challenge's starting graph (fresh copies only). */
   loadScenario: (scenario: ChallengeScenarioGraph) => void;
   importProject: (project: ArchCraftProjectFile) => void;
@@ -182,11 +187,11 @@ interface ArchState {
 export const useArchStore = create<ArchState>()(
   persist(
     (set, get) => ({
-      projectName: 'Production 3-Tier AWS Architecture',
+      projectName: BLANK_PROJECT_NAME,
       region: 'us-east-1',
-      nodes: THREE_TIER_TEMPLATE.nodes,
-      edges: THREE_TIER_TEMPLATE.edges,
-      securityGroups: DEFAULT_SGS,
+      nodes: [],
+      edges: [],
+      securityGroups: [],
       viewport: undefined,
       reactFlowInstance: null,
       selectedNodeId: null,
@@ -536,22 +541,40 @@ export const useArchStore = create<ArchState>()(
 
       loadTemplate: (templateKey) => {
         if (templateKey === 'blank') {
-          set({ nodes: [], edges: [], selectedNodeId: null, selectedEdgeId: null });
-        } else if (templateKey === 'three-tier') {
-          set({
-            nodes: THREE_TIER_TEMPLATE.nodes,
-            edges: THREE_TIER_TEMPLATE.edges,
-            selectedNodeId: null,
-            selectedEdgeId: null,
-          });
-        } else if (templateKey === 'serverless-event') {
-          set({
-            nodes: SERVERLESS_EVENT_TEMPLATE.nodes,
-            edges: SERVERLESS_EVENT_TEMPLATE.edges,
-            selectedNodeId: null,
-            selectedEdgeId: null,
+          get().clearCanvas();
+          return;
+        }
+        if (templateKey !== 'three-tier' && templateKey !== 'serverless-event') return;
+        const template = templateKey === 'three-tier' ? THREE_TIER_TEMPLATE : SERVERLESS_EVENT_TEMPLATE;
+        set({
+          projectName: templateKey === 'three-tier' ? 'Production 3-Tier AWS Architecture' : 'Serverless Event API',
+          nodes: structuredClone(template.nodes),
+          edges: structuredClone(template.edges),
+          securityGroups: templateKey === 'three-tier' ? structuredClone(DEFAULT_SGS) : [],
+          viewport: undefined,
+          selectedNodeId: null,
+          selectedEdgeId: null,
+          pendingLayoutNonce: 0,
+        });
+        const instance = get().reactFlowInstance;
+        if (instance) {
+          requestAnimationFrame(() => {
+            void instance.fitView({ duration: 400, padding: 0.18 });
           });
         }
+      },
+
+      clearCanvas: () => {
+        set({
+          projectName: BLANK_PROJECT_NAME,
+          nodes: [],
+          edges: [],
+          securityGroups: [],
+          viewport: undefined,
+          selectedNodeId: null,
+          selectedEdgeId: null,
+          pendingLayoutNonce: 0,
+        });
       },
 
       loadScenario: (scenario) => {
@@ -624,7 +647,7 @@ export const useArchStore = create<ArchState>()(
       },
     }),
     {
-      name: 'aws-archcraft-session-v1',
+      name: ARCH_SESSION_STORAGE_KEY,
       storage: createJSONStorage(() => sessionStorage),
       // Pricing is reloaded from the synced file on every startup; never persist it.
       partialize: (state) => ({

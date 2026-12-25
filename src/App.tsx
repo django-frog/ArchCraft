@@ -7,6 +7,7 @@ import ChallengePanel from './components/ChallengePanel';
 import DockPanel from './components/DockPanel';
 import ExportModal from './components/ExportModal';
 import InspectorPanel from './components/InspectorPanel';
+import OnboardingView from './components/OnboardingView';
 import ReadOnlyNotice from './components/ReadOnlyNotice';
 import SecurityGroupModal from './components/SecurityGroupModal';
 import Sidebar from './components/Sidebar';
@@ -19,6 +20,8 @@ import { applyTheme } from './theme';
 import ConfirmHost from './components/ui/ConfirmHost';
 import { confirmDialog } from './store/useConfirmStore';
 import { decodeProjectFromUrlHash, parseAndValidateProject } from './utils/projectSerializer';
+import { readArchSessionState, shouldShowOnboardingOnBoot } from './utils/onboarding';
+import { confirmAndClearCanvas } from './utils/canvasReset';
 
 interface HashBanner {
   kind: 'success' | 'error';
@@ -29,7 +32,9 @@ export default function App() {
   const importProject = useArchStore((s) => s.importProject);
   const initializePricing = useArchStore((s) => s.initializePricing);
   const loadScenario = useArchStore((s) => s.loadScenario);
+  const clearCanvas = useArchStore((s) => s.clearCanvas);
   const theme = useUiStore((s) => s.theme);
+  const setOnboardingDismissed = useUiStore((s) => s.setOnboardingDismissed);
   const readOnly = useIsSmallScreen();
   const [securityGroupsOpen, setSecurityGroupsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -44,6 +49,13 @@ export default function App() {
   });
   const [focusMode, setFocusMode] = useState(false);
   const [exitPillVisible, setExitPillVisible] = useState(true);
+  const [onboardingOpen, setOnboardingOpen] = useState(() =>
+    shouldShowOnboardingOnBoot({
+      dismissed: useUiStore.getState().onboardingDismissed,
+      location: window.location,
+      readSessionState: readArchSessionState,
+    })
+  );
   // Focus mode is a desktop-only presentation state; review mode always shows the normal canvas.
   const editorFocusMode = focusMode && !readOnly;
 
@@ -65,6 +77,7 @@ export default function App() {
       const result = decodeProjectFromUrlHash(window.location.hash);
       if (!result) return;
 
+      setOnboardingOpen(false);
       if (result.valid && result.project) {
         importProject(result.project);
         // Strip the hash without reloading so subsequent local edits persist cleanly.
@@ -184,6 +197,21 @@ export default function App() {
     setChallengeOpen(true);
   };
 
+  const dismissOnboarding = () => {
+    setOnboardingDismissed(true);
+    setOnboardingOpen(false);
+  };
+
+  const startFromBlankCanvas = () => {
+    dismissOnboarding();
+    clearCanvas();
+  };
+
+  const openChallengesFromOnboarding = () => {
+    dismissOnboarding();
+    openChallenge();
+  };
+
   // An empty id returns to the challenge list without touching the canvas.
   const selectChallenge = async (id: string) => {
     const challenge = getChallenge(id);
@@ -216,6 +244,16 @@ export default function App() {
     setFocusMode(true);
   };
 
+  if (onboardingOpen) {
+    return (
+      <OnboardingView
+        onOpenChallenges={openChallengesFromOnboarding}
+        onStartBlank={startFromBlankCanvas}
+        onDismiss={dismissOnboarding}
+      />
+    );
+  }
+
   return (
     <ReactFlowProvider>
       <div className="flex h-full w-full flex-col overflow-hidden bg-canvas text-ink">
@@ -227,6 +265,8 @@ export default function App() {
             onOpenExport={() => setExportOpen(true)}
             onOpenAdvisor={() => setAdvisorOpen(true)}
             onOpenChallenge={openChallenge}
+            onOpenOnboarding={() => setOnboardingOpen(true)}
+            onClearCanvas={() => void confirmAndClearCanvas()}
             onToggleFocus={enterFocusMode}
           />
         )}

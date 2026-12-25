@@ -265,7 +265,6 @@ export default function App() {
             onOpenExport={() => setExportOpen(true)}
             onOpenAdvisor={() => setAdvisorOpen(true)}
             onOpenChallenge={openChallenge}
-            onOpenOnboarding={() => setOnboardingOpen(true)}
             onClearCanvas={() => void confirmAndClearCanvas()}
             onToggleFocus={enterFocusMode}
           />

@@ -95,9 +95,6 @@ export default function OnboardingView({ onOpenChallenges, onStartBlank, onDismi
             >
               Start on a blank canvas
             </button>
-            <span className="text-[10px] text-ink-5 sm:ml-auto">
-              You can reopen this guide anytime from the toolbar.
-            </span>
           </div>
         </div>
       </main>

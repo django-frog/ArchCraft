@@ -9,7 +9,6 @@ import {
   Plus,
   Search,
   ShieldCheck,
-  Sparkles,
   Trash2,
   Waypoints,
   type LucideIcon,
@@ -46,16 +45,10 @@ interface PaletteEntry {
   variant?: 'multi-az';
 }
 
-const TEMPLATES: { key: 'three-tier' | 'serverless-event'; title: string; description: string }[] = [
-  { key: 'three-tier', title: '3-Tier Web App', description: 'VPC, ALB tier, app workers, cache & RDS' },
-  { key: 'serverless-event', title: 'Serverless API', description: 'CloudFront → Lambda → SQS → DynamoDB' },
-];
-
 export default function Sidebar() {
   const [search, setSearch] = useState('');
   const theme = useUiStore((s) => s.theme);
   const addServiceNode = useArchStore((s) => s.addServiceNode);
-  const loadTemplate = useArchStore((s) => s.loadTemplate);
   const nodeCount = useArchStore((s) => s.nodes.length);
   const region = useArchStore((s) => s.region);
 
@@ -160,26 +153,10 @@ export default function Sidebar() {
       </div>
 
       <div className="border-t border-line p-3">
-        <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-ink-4">
-          <Sparkles size={13} /> Starter Templates
-        </div>
-        <div className="space-y-1.5">
-          {TEMPLATES.map((template) => (
-            <button
-              key={template.key}
-              type="button"
-              onClick={() => loadTemplate(template.key)}
-              className="w-full rounded-lg border border-line bg-surface-2/60 px-2.5 py-2 text-left transition-colors hover:border-accent/50 hover:bg-surface-3/70"
-            >
-              <span className="block text-[11px] font-semibold text-ink-2">{template.title}</span>
-              <span className="block text-[9px] leading-snug text-ink-5">{template.description}</span>
-            </button>
-          ))}
-        </div>
         <button
           type="button"
           onClick={() => void confirmAndClearCanvas()}
-          className="mt-2 flex w-full items-center gap-2 rounded-lg border border-line bg-surface-2/60 px-2.5 py-2 text-left transition-colors hover:border-danger/50 hover:bg-surface-3/70"
+          className="flex w-full items-center gap-2 rounded-lg border border-line bg-surface-2/60 px-2.5 py-2 text-left transition-colors hover:border-danger/50 hover:bg-surface-3/70"
         >
           <Trash2 size={13} className="shrink-0 text-ink-5" />
           <span>

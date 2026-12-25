@@ -36,11 +36,20 @@ test('store starts blank and clearCanvas empties nodes, edges, security groups a
   assert.deepEqual(store.edges, []);
   assert.deepEqual(store.securityGroups, []);
 
-  store.loadTemplate('three-tier');
+  useArchStore.setState({
+    nodes: [{
+      id: 'vpc-1',
+      type: 'service',
+      position: { x: 0, y: 0 },
+      data: { label: 'VPC', serviceType: 'vpc', config: {}, securityGroupIds: [] },
+    }],
+    securityGroups: [{ id: 'sg-1', name: 'web', description: '', rules: [] }],
+    viewport: { x: 10, y: 20, zoom: 1 },
+  });
   assert.ok(useArchStore.getState().nodes.length > 0);
   assert.ok(useArchStore.getState().securityGroups.length > 0);
 
-  useArchStore.getState().loadTemplate('blank');
+  useArchStore.getState().clearCanvas();
   assert.deepEqual(useArchStore.getState().nodes, []);
   assert.deepEqual(useArchStore.getState().edges, []);
   assert.deepEqual(useArchStore.getState().securityGroups, []);

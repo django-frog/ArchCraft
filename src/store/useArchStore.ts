@@ -23,7 +23,6 @@ import type {
 import { AWS_CATALOG, getAvailabilityZones } from '../data/awsCatalog';
 import { getRegionRates, loadAwsPrices } from '../data/pricingData';
 import { getNodeCostEstimate } from '../utils/natTraffic';
-import { DEFAULT_SGS, THREE_TIER_TEMPLATE, SERVERLESS_EVENT_TEMPLATE } from '../data/starterTemplates';
 import type { ChallengeScenarioGraph } from '../data/challenge01';
 import type { ArchCraftProjectFile } from '../utils/projectSerializer';
 import { layoutChallengeGraph } from '../utils/challengeLayout';
@@ -174,7 +173,6 @@ interface ArchState {
   removeSecurityRule: (sgId: string, ruleId: string) => void;
   deleteSecurityGroup: (sgId: string) => void;
 
-  loadTemplate: (templateKey: 'three-tier' | 'serverless-event' | 'blank') => void;
   /** Empties the canvas (nodes, edges, security groups, camera and selection). */
   clearCanvas: () => void;
   /** Replaces the whole canvas with a challenge's starting graph (fresh copies only). */
@@ -538,31 +536,6 @@ export const useArchStore = create<ArchState>()(
             },
           })),
         }),
-
-      loadTemplate: (templateKey) => {
-        if (templateKey === 'blank') {
-          get().clearCanvas();
-          return;
-        }
-        if (templateKey !== 'three-tier' && templateKey !== 'serverless-event') return;
-        const template = templateKey === 'three-tier' ? THREE_TIER_TEMPLATE : SERVERLESS_EVENT_TEMPLATE;
-        set({
-          projectName: templateKey === 'three-tier' ? 'Production 3-Tier AWS Architecture' : 'Serverless Event API',
-          nodes: structuredClone(template.nodes),
-          edges: structuredClone(template.edges),
-          securityGroups: templateKey === 'three-tier' ? structuredClone(DEFAULT_SGS) : [],
-          viewport: undefined,
-          selectedNodeId: null,
-          selectedEdgeId: null,
-          pendingLayoutNonce: 0,
-        });
-        const instance = get().reactFlowInstance;
-        if (instance) {
-          requestAnimationFrame(() => {
-            void instance.fitView({ duration: 400, padding: 0.18 });
-          });
-        }
-      },
 
       clearCanvas: () => {
         set({

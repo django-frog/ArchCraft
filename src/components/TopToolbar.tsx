@@ -3,7 +3,6 @@ import {
   Activity,
   AlertOctagon,
   AlertTriangle,
-  BookOpen,
   CircleCheck,
   CircleDollarSign,
   FileText,
@@ -29,7 +28,6 @@ interface TopToolbarProps {
   onOpenExport: () => void;
   onOpenAdvisor: () => void;
   onOpenChallenge: () => void;
-  onOpenOnboarding: () => void;
   onClearCanvas: () => void;
   onToggleFocus: () => void;
 }
@@ -44,7 +42,6 @@ function ToolbarActions({
   onOpenExport,
   onOpenAdvisor,
   onOpenChallenge,
-  onOpenOnboarding,
   onClearCanvas,
   onToggleFocus,
   onOpenImport,
@@ -105,15 +102,6 @@ function ToolbarActions({
           </div>
         </div>
       </div>
-
-      <button
-        type="button"
-        onClick={onOpenOnboarding}
-        className="flex h-8 items-center gap-1.5 rounded-md border border-line-strong bg-surface-2 px-2.5 text-xs text-ink-2 hover:border-accent/60 hover:bg-surface-3"
-        title="Guide / Onboarding: show the quick-start guide"
-      >
-        <BookOpen size={14} /> Guide
-      </button>
 
       <button
         type="button"

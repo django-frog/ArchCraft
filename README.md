@@ -88,8 +88,7 @@ aws-archcraft/
 │   │   └── TopToolbar.tsx
 │   ├── data/
 │   │   ├── awsCatalog.ts          # Service definitions, defaults & cost formulas
-│   │   ├── pricingData.ts         # Region rates & built-in fallbacks
-│   │   └── starterTemplates.ts    # Optional manual 3-tier / serverless templates
+│   │   └── pricingData.ts         # Region rates & built-in fallbacks
 │   ├── hooks/
 │   │   └── useArchitectureLint.ts
 │   ├── store/

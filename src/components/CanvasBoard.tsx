@@ -8,6 +8,7 @@ import {
   Controls,
   MiniMap,
   ReactFlow,
+  useNodesInitialized,
   useReactFlow,
   useUpdateNodeInternals,
   type IsValidConnection,
@@ -172,9 +173,11 @@ function CanvasBoardInner({
   const setNodeParent = useArchStore((s) => s.setNodeParent);
   const setViewport = useArchStore((s) => s.setViewport);
   const setReactFlowInstance = useArchStore((s) => s.setReactFlowInstance);
+  const pendingLayoutNonce = useArchStore((s) => s.pendingLayoutNonce);
 
   const { screenToFlowPosition, fitView } = useReactFlow<AppNode, AppEdge>();
   const updateNodeInternals = useUpdateNodeInternals();
+  const nodesInitialized = useNodesInitialized();
 
   // Imported projects can carry selected flags; never show selection rings in review mode.
   const displayNodes = useMemo(
@@ -307,6 +310,16 @@ function CanvasBoardInner({
     [setViewport]
   );
 
+  // Settle challenge graph layout once node dimensions are measured, then fitView once.
+  useEffect(() => {
+    if (!pendingLayoutNonce || !nodesInitialized) return;
+    // Defer to the next frame so React Flow's measured node state is fully committed.
+    const frame = requestAnimationFrame(() => {
+      useArchStore.getState().applyLayoutAndFit(pendingLayoutNonce);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pendingLayoutNonce, nodesInitialized]);
+
   // Entering focus mode: drop selection outlines and re-frame the diagram in the full-width canvas.
   useEffect(() => {
     if (!focusMode) return;
@@ -348,7 +361,7 @@ function CanvasBoardInner({
           connectionMode={ConnectionMode.Loose}
           deleteKeyCode={null}
           selectionKeyCode={readOnly ? null : 'Shift'}
-          fitView={!skipInitialFitView}
+          fitView={!skipInitialFitView && pendingLayoutNonce === 0}
           fitViewOptions={{ padding: 0.18 }}
           minZoom={0.2}
           maxZoom={1.8}

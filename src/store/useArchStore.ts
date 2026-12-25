@@ -26,6 +26,7 @@ import { getNodeCostEstimate } from '../utils/natTraffic';
 import { DEFAULT_SGS, THREE_TIER_TEMPLATE, SERVERLESS_EVENT_TEMPLATE } from '../data/starterTemplates';
 import type { ChallengeScenarioGraph } from '../data/challenge01';
 import type { ArchCraftProjectFile } from '../utils/projectSerializer';
+import { layoutChallengeGraph } from '../utils/challengeLayout';
 import {
   createSnapshot,
   insertSnapshot,
@@ -122,6 +123,8 @@ interface ArchState {
   selectedEdgeId: string | null;
   /** App-owned clipboard for copy / cut / paste; deliberately not persisted. */
   clipboard: ClipboardSnapshot | null;
+  /** Incremented when a challenge/graph load needs a measured-layout settle + fitView. */
+  pendingLayoutNonce: number;
   prices: AwsPricesFile | null;
   pricingStatus: 'loading' | 'ready' | 'fallback';
 
@@ -172,6 +175,7 @@ interface ArchState {
   /** Replaces the whole canvas with a challenge's starting graph (fresh copies only). */
   loadScenario: (scenario: ChallengeScenarioGraph) => void;
   importProject: (project: ArchCraftProjectFile) => void;
+  applyLayoutAndFit: (nonce: number) => void;
   getTotalMonthlyCost: () => number;
 }
 
@@ -188,6 +192,7 @@ export const useArchStore = create<ArchState>()(
       selectedNodeId: null,
       selectedEdgeId: null,
       clipboard: null,
+      pendingLayoutNonce: 0,
       prices: null,
       pricingStatus: 'loading',
 
@@ -551,22 +556,19 @@ export const useArchStore = create<ArchState>()(
 
       loadScenario: (scenario) => {
         const fresh = structuredClone(scenario);
-        set({
+        const laidOut = layoutChallengeGraph(fresh.nodes);
+        set((state) => ({
           projectName: fresh.projectName,
-          region: fresh.region ?? get().region,
-          nodes: fresh.nodes,
+          region: fresh.region ?? state.region,
+          nodes: laidOut,
           edges: fresh.edges,
           securityGroups: fresh.securityGroups,
           viewport: undefined,
           selectedNodeId: null,
           selectedEdgeId: null,
-        });
-
-        const reactFlowInstance = get().reactFlowInstance;
-        if (!reactFlowInstance) return;
-        requestAnimationFrame(() => {
-          void reactFlowInstance.fitView({ duration: 500, padding: 0.18 });
-        });
+          // Trigger a measured-layout settle + single fitView in the canvas.
+          pendingLayoutNonce: state.pendingLayoutNonce + 1,
+        }));
       },
 
       importProject: (project) => {
@@ -592,6 +594,24 @@ export const useArchStore = create<ArchState>()(
           } else {
             void reactFlowInstance.fitView({ duration: 400, padding: 0.18 });
           }
+        });
+      },
+
+      applyLayoutAndFit: (nonce) => {
+        const { pendingLayoutNonce, reactFlowInstance } = get();
+        if (!nonce || nonce !== pendingLayoutNonce || !reactFlowInstance) return;
+
+        // Use measured nodes from React Flow when available so container sizing
+        // respects real service-node dimensions.
+        const measuredNodes = reactFlowInstance.getNodes() as AppNode[];
+        const sourceNodes = measuredNodes.length > 0 ? measuredNodes : get().nodes;
+        const laidOut = layoutChallengeGraph(sourceNodes);
+
+        set({ nodes: laidOut, pendingLayoutNonce: 0 });
+
+        // Wait one frame so React Flow commits the laid-out nodes before fitting.
+        requestAnimationFrame(() => {
+          void reactFlowInstance.fitView({ duration: 450, padding: 0.18 });
         });
       },
 

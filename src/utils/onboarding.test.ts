@@ -5,9 +5,8 @@ import { hasSavedCanvasState, isDeepLink, shouldShowOnboardingOnBoot } from './o
 
 const blankLocation = { hash: '', search: '' };
 
-test('onboarding shows only for first-time visitors without deep links or saved canvas state', () => {
-  assert.equal(shouldShowOnboardingOnBoot({ dismissed: false, location: blankLocation, readSessionState: () => undefined }), true);
-  assert.equal(shouldShowOnboardingOnBoot({ dismissed: true, location: blankLocation, readSessionState: () => undefined }), false);
+test('onboarding shows on fresh page open without deep links or saved canvas state', () => {
+  assert.equal(shouldShowOnboardingOnBoot({ location: blankLocation, readSessionState: () => undefined }), true);
 });
 
 test('deep links suppress onboarding', () => {
@@ -17,14 +16,14 @@ test('deep links suppress onboarding', () => {
     { hash: '', search: '?example=multi-az-saas' },
   ]) {
     assert.equal(isDeepLink(location), true);
-    assert.equal(shouldShowOnboardingOnBoot({ dismissed: false, location, readSessionState: () => undefined }), false);
+    assert.equal(shouldShowOnboardingOnBoot({ location, readSessionState: () => undefined }), false);
   }
 });
 
 test('saved canvas/session state suppresses onboarding', () => {
   const saved = { projectName: 'My VPC', nodes: [{ id: 'vpc-1' }], edges: [], viewport: undefined };
   assert.equal(hasSavedCanvasState(saved), true);
-  assert.equal(shouldShowOnboardingOnBoot({ dismissed: false, location: blankLocation, readSessionState: () => saved }), false);
+  assert.equal(shouldShowOnboardingOnBoot({ location: blankLocation, readSessionState: () => saved }), false);
 
   assert.equal(hasSavedCanvasState({ projectName: 'Untitled AWS Architecture', nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 } }), true);
   assert.equal(hasSavedCanvasState({ projectName: 'Untitled AWS Architecture', nodes: [], edges: [] }), false);

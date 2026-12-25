@@ -34,7 +34,6 @@ export default function App() {
   const loadScenario = useArchStore((s) => s.loadScenario);
   const clearCanvas = useArchStore((s) => s.clearCanvas);
   const theme = useUiStore((s) => s.theme);
-  const setOnboardingDismissed = useUiStore((s) => s.setOnboardingDismissed);
   const readOnly = useIsSmallScreen();
   const [securityGroupsOpen, setSecurityGroupsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -51,7 +50,6 @@ export default function App() {
   const [exitPillVisible, setExitPillVisible] = useState(true);
   const [onboardingOpen, setOnboardingOpen] = useState(() =>
     shouldShowOnboardingOnBoot({
-      dismissed: useUiStore.getState().onboardingDismissed,
       location: window.location,
       readSessionState: readArchSessionState,
     })
@@ -198,7 +196,6 @@ export default function App() {
   };
 
   const dismissOnboarding = () => {
-    setOnboardingDismissed(true);
     setOnboardingOpen(false);
   };
 

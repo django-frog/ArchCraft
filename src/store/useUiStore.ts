@@ -10,11 +10,9 @@ type PanelModes = Record<WorkspacePanel, PanelMode>;
 interface UiState {
   panelModes: PanelModes;
   theme: Theme;
-  onboardingDismissed: boolean;
   setPanelMode: (panel: WorkspacePanel, mode: PanelMode) => void;
   setTheme: (theme: Theme) => void;
   toggleTheme: () => void;
-  setOnboardingDismissed: (dismissed: boolean) => void;
 }
 
 // Auto-hide the sidebars so the diagram gets the space by default.
@@ -31,7 +29,6 @@ export const useUiStore = create<UiState>()(
     (set, get) => ({
       panelModes: DEFAULT_PANEL_MODES,
       theme: resolveInitialTheme(),
-      onboardingDismissed: false,
       setPanelMode: (panel, mode) =>
         set((state) => ({ panelModes: { ...state.panelModes, [panel]: mode } })),
       setTheme: (theme) => {
@@ -43,7 +40,6 @@ export const useUiStore = create<UiState>()(
         applyTheme(next);
         set({ theme: next });
       },
-      setOnboardingDismissed: (onboardingDismissed) => set({ onboardingDismissed }),
     }),
     {
       name: THEME_STORAGE_KEY,
@@ -51,17 +47,12 @@ export const useUiStore = create<UiState>()(
       partialize: (state) => ({
         panelModes: state.panelModes,
         theme: state.theme,
-        onboardingDismissed: state.onboardingDismissed,
       }),
       // Ignore unknown/corrupt values so a stale preference cannot hide a panel forever.
       merge: (persisted, current) => {
-        const saved = persisted as
-          | { panelModes?: Partial<PanelModes>; theme?: unknown; onboardingDismissed?: unknown }
-          | undefined;
+        const saved = persisted as { panelModes?: Partial<PanelModes>; theme?: unknown } | undefined;
         const panelModes = { ...DEFAULT_PANEL_MODES };
         const theme = isTheme(saved?.theme) ? saved.theme : current.theme;
-        const onboardingDismissed =
-          typeof saved?.onboardingDismissed === 'boolean' ? saved.onboardingDismissed : false;
 
         if (saved?.panelModes) {
           (Object.keys(DEFAULT_PANEL_MODES) as WorkspacePanel[]).forEach((panel) => {
@@ -70,7 +61,7 @@ export const useUiStore = create<UiState>()(
           });
         }
 
-        return { ...current, panelModes, theme, onboardingDismissed };
+        return { ...current, panelModes, theme };
       },
     }
   )

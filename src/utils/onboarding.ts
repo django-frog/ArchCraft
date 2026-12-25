@@ -1,7 +1,6 @@
 import { ARCH_SESSION_STORAGE_KEY, BLANK_PROJECT_NAME } from '../store/useArchStore';
 
 export interface OnboardingBootContext {
-  dismissed: boolean;
   location: { hash: string; search: string };
   readSessionState: () => unknown;
 }
@@ -37,11 +36,9 @@ export function readArchSessionState(): unknown {
 }
 
 export function shouldShowOnboardingOnBoot({
-  dismissed,
   location,
   readSessionState,
 }: OnboardingBootContext): boolean {
-  if (dismissed) return false;
   if (isDeepLink(location)) return false;
   return !hasSavedCanvasState(readSessionState());
 }
